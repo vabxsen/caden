@@ -57,6 +57,20 @@ object CadenDimens {
     // Misc
     val TypeDot = 8.dp
     val SearchFieldHeight = 48.dp
+
+    // Viewers
+    val ViewerBarHeight = 60.dp
+    val ViewerBarTitleGap = 14.dp
+    val PageGap = 12.dp
+    val PagePillMargin = 12.dp
+    val PagePillHorizontalPadding = 12.dp
+    val PagePillVerticalPadding = 6.dp
+    val MessageIcon = 40.dp
+    val MessageGap = 16.dp
+    val Spinner = 36.dp
+
+    /** Bottom sheets: space under the last row. */
+    val SheetBottomPadding = 24.dp
 }
 
 /** Motion tokens: quick (150–250 ms) with standard easing. */
@@ -64,6 +78,12 @@ object CadenMotion {
     const val FAST_MS = 150
     const val STANDARD_MS = 200
     const val SLOW_MS = 250
+
+    /** The PDF page pill fades out this long after scrolling stops. */
+    const val PAGE_PILL_HIDE_MS = 1500L
+
+    /** A spinner only appears if opening takes longer than this (no flash on fast opens). */
+    const val SPINNER_DELAY_MS = 400L
     const val PRESSED_SCALE = 0.97f
 
     /** Material "standard" easing curve. */

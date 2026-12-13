@@ -1,6 +1,6 @@
 package com.vabxsen.caden.data.files
 
-/** File types Caden can open. Type detection from URIs and magic bytes arrives in Phase 2. */
+/** File types Caden can open. [TypeDetector] works out which one a file is. */
 enum class FileKind(val mimeTypes: List<String>, val extensions: List<String>) {
     PDF(
         mimeTypes = listOf("application/pdf"),

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -42,22 +42,23 @@ import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.ui.browse.BrowseScreen
 import com.vabxsen.caden.ui.browse.TypeListScreen
+import com.vabxsen.caden.ui.components.CadenSnackbarHost
 import com.vabxsen.caden.ui.components.FloatingNavBar
 import com.vabxsen.caden.ui.components.TopTab
 import com.vabxsen.caden.ui.components.rememberDocumentPicker
+import com.vabxsen.caden.ui.components.showReplacing
 import com.vabxsen.caden.ui.home.HomeScreen
 import com.vabxsen.caden.ui.search.SearchScreen
 import com.vabxsen.caden.ui.settings.SettingsScreen
 import com.vabxsen.caden.ui.starred.StarredScreen
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
-import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
-import kotlinx.coroutines.launch
+import com.vabxsen.caden.viewer.ViewerIntents
 
 /**
  * App shell: the nav graph, the floating nav pill (Home, Browse, Starred and type lists) and
- * a snackbar host. Search and Settings open on top and hide the pill; so will the viewers.
+ * a snackbar host. Search and Settings open on top and hide the pill. Files open in `ViewerActivity`.
  */
 @Composable
 fun CadenNavHost(modifier: Modifier = Modifier) {
@@ -66,20 +67,14 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val pickedMessage = stringResource(R.string.picker_phase_message)
     val pickerMissingMessage = stringResource(R.string.picker_missing)
-    val showMessage: (String) -> Unit = { message ->
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
-    }
-    // Phase 1: the picker opens, but viewing a file arrives in Phase 2.
+    // A picked file opens in the viewer, which gets Caden's read access to it.
     val picker = rememberDocumentPicker(
-        onPicked = { showMessage(pickedMessage) },
-        onUnavailable = { showMessage(pickerMissingMessage) },
+        onPicked = { uri -> ViewerIntents.open(context, uri) },
+        onUnavailable = { snackbarHostState.showReplacing(scope, pickerMissingMessage) },
     )
 
     val showNav = destination == null || destination.showsNav()
@@ -109,7 +104,8 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
                     onOpenFile = { picker.open(FileKind.allMimeTypes) },
                     // Phase 3 adds each source's initial-folder hint.
                     onOpenSource = { picker.open(FileKind.allMimeTypes) },
-                    onOpenRecent = { showMessage(pickedMessage) },
+                    // Recents (and reopening them) arrive in Phase 3; the list is always empty until then.
+                    onOpenRecent = { recent -> ViewerIntents.open(context, recent.uri.toUri()) },
                     onSearch = { entry.ifResumed { navController.navigate(SearchRoute) } },
                     onSettings = { entry.ifResumed { navController.navigate(SettingsRoute) } },
                 )
@@ -147,7 +143,7 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
             )
         }
 
-        SnackbarHost(
+        CadenSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -159,14 +155,7 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
                         navBottom
                     },
                 ),
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                shape = CadenShapes.Field,
-                containerColor = colors.textPrimary,
-                contentColor = colors.background,
-            )
-        }
+        )
     }
 }
 

@@ -13,6 +13,8 @@ object CadenShapes {
     val NavItem = RoundedCornerShape(24.dp)
     val RowBar = RoundedCornerShape(5.dp)
     val Field = RoundedCornerShape(14.dp)
+    val Pill = RoundedCornerShape(percent = 50)
+    val Menu = RoundedCornerShape(14.dp)
 }
 
 internal val CadenMaterialShapes = Shapes(

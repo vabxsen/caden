@@ -50,6 +50,8 @@ data class CadenTypography(
     val chipLabel: TextStyle,
     val body: TextStyle,
     val button: TextStyle,
+    /** "34 / 82" page counter, with tabular figures so it does not jiggle while scrolling. */
+    val pageNumber: TextStyle,
 )
 
 val CadenTextStyles = CadenTypography(
@@ -110,6 +112,13 @@ val CadenTextStyles = CadenTypography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
+    ),
+    pageNumber = TextStyle(
+        fontFamily = Inter,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum",
     ),
 )
 

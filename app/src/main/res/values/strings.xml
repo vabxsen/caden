@@ -44,7 +44,39 @@
     <string name="settings_version">Version</string>
     <string name="settings_coming">Reading and file settings come in Phase 5</string>
 
-    <!-- Picker (Phase 1 placeholder) -->
-    <string name="picker_phase_message">Opening files arrives in Phase 2</string>
+    <!-- Picker -->
     <string name="picker_missing">No file picker found on this device</string>
+
+    <!-- Viewer -->
+    <string name="viewer_untitled">Document</string>
+    <string name="viewer_more">More options</string>
+    <string name="viewer_share">Share</string>
+    <string name="viewer_open_with">Open with another app</string>
+    <string name="viewer_file_info">File info</string>
+    <string name="viewer_loading">Opening file</string>
+    <string name="viewer_page_pill">%1$d / %2$d</string>
+    <string name="viewer_page_description">Page %1$d of %2$d</string>
+    <string name="viewer_not_yet">Word, Excel, CSV and text files open in Phase 4</string>
+    <string name="viewer_no_other_app">No other app can open this file</string>
+    <string name="viewer_cant_share">This file can\'t be shared</string>
+
+    <!-- File info -->
+    <string name="info_name">Name</string>
+    <string name="info_type">Type</string>
+    <string name="info_size">Size</string>
+    <string name="info_pages">Pages</string>
+    <string name="info_unknown">Unknown</string>
+    <string name="kind_pdf">PDF document</string>
+    <string name="kind_docx">Word document</string>
+    <string name="kind_xlsx">Excel spreadsheet</string>
+    <string name="kind_csv">CSV file</string>
+    <string name="kind_txt">Text file</string>
+
+    <!-- File errors -->
+    <string name="error_not_found">This file is no longer available</string>
+    <string name="error_permission">Caden doesn\'t have permission to open this file</string>
+    <string name="error_corrupt">This file looks damaged</string>
+    <string name="error_password">This PDF is password-protected and can\'t be opened here</string>
+    <string name="error_unsupported">Caden can\'t open this file yet</string>
+    <string name="error_too_large">This file is too large to open</string>
 </resources>
