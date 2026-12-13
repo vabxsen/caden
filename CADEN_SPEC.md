@@ -26,7 +26,7 @@ What Caden must do:
 - Remember recent files, starred files and the last page read in each PDF.
 - Work with no internet at all. Never upload or send a file anywhere.
 
-Out of scope for v1: editing documents, annotations, cloud sync, accounts, ads, analytics, .doc/.xls/.ppt (old binary formats) and .pptx.
+Out of scope for v1: editing the text of documents, cloud sync, accounts, ads and analytics. (Annotations, forms, signing and more formats were added on Dec 13, 2026: see "Added features".)
 
 Working rules for you:
 
@@ -81,7 +81,7 @@ com.vabxsen.caden
 
 ## Design system (direction C: Tiles)
 
-Caden is dark-only, with bold colour-coded tiles for each file type. Put every value below in `ui/theme` as named tokens and never hard-code colours in screens.
+Caden is dark-first, with bold colour-coded tiles for each file type. A light theme is added in Phase 7 (see "Added features"); its palette must be approved before it is built. Put every value below in `ui/theme` as named tokens and never hard-code colours in screens.
 
 **Colours**
 
@@ -358,9 +358,34 @@ A second table, `GrantedFolder` (`treeUri`, `displayName`, `addedAt`), stores fo
 - One `Result`-style sealed class for errors (`NotFound`, `PermissionLost`, `Corrupt`, `PasswordProtected`, `Unsupported`, `TooLarge`) mapped to friendly messages in the UI.
 - Unit tests for type detection (MIME, extension, magic bytes), inbox cap clean-up and the Room DAOs.
 
+## Added features (Dec 13, 2026)
+
+Added at the user's request after Phase 2, to cover the features a complete file viewer is expected to have. Each one is placed in a phase below. Where a feature needs a choice that changes the stack or the design, that phase starts by asking the user. Do not pick silently.
+
+| Feature | Phase | How |
+|---|---|---|
+| Search inside Word, Excel, CSV and text | 4 | Same search bar, up/down buttons and orange highlights as PDF search. Word: `WebView.findAllAsync` / `findNext`. Sheets: search the data in JS (not just the rendered rows), then scroll to and highlight the cell. Text: search in Kotlin. |
+| Old Excel (.xls) | 6 | SheetJS already reads .xls: route it to `sheet.html`. |
+| PowerPoint (.pptx) | 6 | A bundled JS renderer in the same locked-down WebView, one slide per page with the page pill. Fidelity will be lower than Word. Choose a permissively licensed library (MIT, Apache-2.0 or BSD) and ask before adding it. |
+| Old Word (.doc) | 6 | There is no good offline renderer. Show the document's text only, with a "Showing text only" note and "Open with another app". |
+| Old PowerPoint (.ppt) | 6 | Not feasible offline. "Caden can't open this file yet" with "Open with another app". |
+| EPUB | 6 | Bundled epub.js (BSD-2-Clause) with JSZip in the WebView: reflowable text, a chapter list, and progress saved like PDFs. |
+| Select and copy PDF text | 7 | The newer `PdfRenderer` text and selection APIs, where the device has them: long-press to select, drag handles, Copy. Hidden where unsupported. |
+| Tappable PDF links | 7 | The newer `PdfRenderer` link APIs. "Go to page" links jump inside the document. Web and email links show the address and ask before handing it to another app; Caden itself never goes online. |
+| Table of contents | 7 | PDF outline, EPUB chapters and Word headings, in a bottom sheet; tap to jump. `PdfRenderer` has no outline API, so PDFs need a decision (see below). |
+| Two pages side by side | 7 | In landscape and on screens at least 600 dp wide, an option to show PDF pages in pairs, with the first page on its own. |
+| Screen reader reads PDF text | 7 | Expose each page's text (newer `PdfRenderer` APIs) to TalkBack. Where unsupported, a page stays "Page 3 of 10". |
+| Print | 7 | Android `PrintManager`. PDFs through a `PrintDocumentAdapter` that streams the file; Word, Excel and text through `WebView.createPrintDocumentAdapter`. No new permission. Add Print to the viewers' More menu. |
+| Light theme | 7 | Settings, Theme: System / Dark / Light. A light token set beside the dark one, same layout and type. Show the palette to the user for approval before building it. |
+| Highlights and notes on PDFs | 8 | Select text, then Highlight (pdf, word, excel and yellow colours) or Add note. Saved per file in Room and drawn over the page, so they work on every device; "Save a copy" writes them into a new PDF where that is possible (see below). |
+| Fill PDF forms | 8 | The newer `PdfRenderer` form APIs where available, then "Save a copy" through `ACTION_CREATE_DOCUMENT`. Never overwrite the original. |
+| Sign PDFs | 8 | Draw a signature once (kept only inside Caden), place and resize it on a page, then "Save a copy". Drawn signatures only, not cryptographic digital signatures. |
+
+**Decision needed before Phase 7** (ask the user): PDF tables of contents and writing PDFs (highlights, forms, signatures) on every Android version need a PDF library, because `PdfRenderer` cannot read outlines and can only write on newer versions. Options: (a) offer these only where the built-in APIs allow; (b) bundle PdfBox-Android (Apache-2.0, adds a few MB to the APK); (c) a small built-in reader for PDF outlines only, plus option (a) for writing.
+
 ## Build phases
 
-Build in six phases. Each phase ends with a checkpoint that must pass on a real phone before the next one starts.
+Build in nine phases (phases 6 to 8 were added on Dec 13, 2026). Each phase ends with a checkpoint that must pass on a real phone before the next one starts.
 
 1. **Skeleton and look.** Gradle setup, version catalog, Hilt, theme tokens, bundled fonts, app icon, nav graph with Home, Browse, Starred, Search and Settings. Build the Home screen exactly as specified, with an empty Recent section.
    - Checkpoint: the app installs, Home matches the design (tiles, chips, floating nav), and every tab and button navigates somewhere without crashing.
@@ -368,11 +393,17 @@ Build in six phases. Each phase ends with a checkpoint that must pass on a real 
    - Checkpoint: a 200-page PDF opened from WhatsApp through "Open with" scrolls smoothly from first to last page with no blank pages and no crash.
 3. **Library.** Room, Recents on Home, Starred, reading progress, the long-press bottom sheet, type lists, source chips, inbox copies and "file no longer available" handling.
    - Checkpoint: open three files, close the app fully, reopen it. All three show in Recent, the PDF reopens on the same page, and starring works.
-4. **Word, Excel, CSV and text.** The WebView viewer with the asset loader, docx.html, sheet.html, native sheet tabs, the text viewer and the error states.
+4. **Word, Excel, CSV and text.** The WebView viewer with the asset loader, docx.html, sheet.html, native sheet tabs, the text viewer, search inside these files, and the error states.
    - Checkpoint: a multi-page .docx with tables and images, a .xlsx with three sheets and merged cells, and a .csv all open offline (turn on airplane mode to test).
 5. **PDF extras, Browse, Search and Settings.** Pinch and double-tap zoom, thumbnails sheet, dark page mode, jump to page, horizontal mode, password handling, PDF text search where supported, granted folders in Browse, the Search screen and Settings.
    - Checkpoint: every control in the PDF viewer works; a folder added in Browse lists its files; search finds a file by part of its name.
-6. **Polish and release build.** Fix jank and memory issues, check all empty and error states, add unit tests, licences screen, release build with R8.
+6. **More formats.** Old Excel (.xls), PowerPoint (.pptx), old Word (.doc, text only), EPUB, and a polite message for old PowerPoint (.ppt).
+   - Checkpoint: a .xls, a .pptx, a .doc and an .epub open offline (airplane mode on); a .ppt fails politely with "Open with another app".
+7. **Reading extras.** Select and copy PDF text, tappable links, table of contents, two pages side by side, screen reader text, print, and the light theme.
+   - Checkpoint: copy a sentence from a PDF, tap a link that jumps to a page, open the table of contents, print a PDF to "Save as PDF", and switch to the light theme.
+8. **Mark-up.** Highlights and notes, filling PDF forms, and signing, each saved as a copy.
+   - Checkpoint: highlight a line and add a note, close and reopen the file and see both; fill a form and sign a PDF, save copies, and open them in another app.
+9. **Polish and release build.** Fix jank and memory issues, check all empty and error states, add unit tests, licences screen, release build with R8.
    - Checkpoint: release APK under 10 MB, cold start under 1 second on the phone, no crashes or StrictMode warnings in a 10-minute session.
 
 At the end of each phase, give me: what was built, how to test it, and any known issues.
