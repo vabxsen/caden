@@ -37,7 +37,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
 import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.ui.browse.BrowseScreen
@@ -48,6 +47,7 @@ import com.vabxsen.caden.ui.components.TopTab
 import com.vabxsen.caden.ui.components.rememberDocumentPicker
 import com.vabxsen.caden.ui.components.showReplacing
 import com.vabxsen.caden.ui.home.HomeScreen
+import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.search.SearchScreen
 import com.vabxsen.caden.ui.settings.SettingsScreen
 import com.vabxsen.caden.ui.starred.StarredScreen
@@ -71,7 +71,10 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val pickerMissingMessage = stringResource(R.string.picker_missing)
-    // A picked file opens in the viewer, which gets Caden's read access to it.
+    val showMessage: (String) -> Unit = { message -> snackbarHostState.showReplacing(scope, message) }
+    // Library files open in the viewer, which also moves them to the top of Recents.
+    val openLibraryFile: (LibraryFileUi) -> Unit = { file -> ViewerIntents.open(context, file.uri.toUri()) }
+    // A picked file opens in the viewer, which keeps access to it for Recents.
     val picker = rememberDocumentPicker(
         onPicked = { uri -> ViewerIntents.open(context, uri) },
         onUnavailable = { snackbarHostState.showReplacing(scope, pickerMissingMessage) },
@@ -102,22 +105,21 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
                         entry.ifResumed { navController.navigate(TypeListRoute(kind.name)) }
                     },
                     onOpenFile = { picker.open(FileKind.allMimeTypes) },
-                    // Phase 3 adds each source's initial-folder hint.
-                    onOpenSource = { picker.open(FileKind.allMimeTypes) },
-                    // Recents (and reopening them) arrive in Phase 3; the list is always empty until then.
-                    onOpenRecent = { recent -> ViewerIntents.open(context, recent.uri.toUri()) },
+                    onOpenSource = { source -> picker.open(FileKind.allMimeTypes, source.initialUri()) },
+                    onOpenRecent = openLibraryFile,
                     onSearch = { entry.ifResumed { navController.navigate(SearchRoute) } },
                     onSettings = { entry.ifResumed { navController.navigate(SettingsRoute) } },
+                    onMessage = showMessage,
                 )
             }
             composable<BrowseRoute> { BrowseScreen() }
-            composable<StarredRoute> { StarredScreen() }
+            composable<StarredRoute> { StarredScreen(onOpen = openLibraryFile, onMessage = showMessage) }
             composable<TypeListRoute> { entry ->
-                val kind = FileKind.fromNameOrNull(entry.toRoute<TypeListRoute>().kind) ?: FileKind.PDF
                 TypeListScreen(
-                    kind = kind,
                     onBack = { entry.ifResumed { navController.popBackStack() } },
-                    onFindMore = { picker.open(kind.mimeTypes) },
+                    onFindMore = { kind -> picker.open(kind.mimeTypes) },
+                    onOpen = openLibraryFile,
+                    onMessage = showMessage,
                 )
             }
             composable<SearchRoute> { entry ->

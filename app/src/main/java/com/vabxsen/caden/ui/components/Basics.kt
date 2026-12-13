@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +60,7 @@ fun CadenIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tint: Color = CadenTheme.colors.textPrimary,
 ) {
     val colors = CadenTheme.colors
     Box(
@@ -73,7 +75,7 @@ fun CadenIconButton(
             painter = painterResource(icon),
             contentDescription = contentDescription,
             modifier = Modifier.size(CadenDimens.IconButtonIcon),
-            tint = colors.textPrimary,
+            tint = tint,
         )
     }
 }

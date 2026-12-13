@@ -27,6 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,12 +40,14 @@ import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.data.files.Source
 import com.vabxsen.caden.ui.components.CadenIconButton
 import com.vabxsen.caden.ui.components.EmptyLine
-import com.vabxsen.caden.ui.components.FileRow
 import com.vabxsen.caden.ui.components.FileTypeTile
 import com.vabxsen.caden.ui.components.OpenFileTile
 import com.vabxsen.caden.ui.components.SectionLabel
 import com.vabxsen.caden.ui.components.SourceChip
 import com.vabxsen.caden.ui.components.Wordmark
+import com.vabxsen.caden.ui.library.FileActionsSheet
+import com.vabxsen.caden.ui.library.LibraryFileList
+import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.components.iconRes
 import com.vabxsen.caden.ui.components.markerColor
 import com.vabxsen.caden.ui.components.onMarkerColor
@@ -55,21 +60,33 @@ fun HomeScreen(
     onOpenKind: (FileKind) -> Unit,
     onOpenFile: () -> Unit,
     onOpenSource: (Source) -> Unit,
-    onOpenRecent: (RecentFileUi) -> Unit,
+    onOpenRecent: (LibraryFileUi) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
+    onMessage: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var selected by remember { mutableStateOf<LibraryFileUi?>(null) }
     HomeContent(
         state = state,
         onOpenKind = onOpenKind,
         onOpenFile = onOpenFile,
         onOpenSource = onOpenSource,
         onOpenRecent = onOpenRecent,
+        onLongPressRecent = { selected = it },
         onSearch = onSearch,
         onSettings = onSettings,
     )
+    selected?.let { file ->
+        FileActionsSheet(
+            file = file,
+            onDismiss = { selected = null },
+            onToggleStar = { viewModel.toggleStar(file) },
+            onRemoveFromRecents = { viewModel.removeFromRecents(file) },
+            onMessage = onMessage,
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -79,7 +96,8 @@ private fun HomeContent(
     onOpenKind: (FileKind) -> Unit,
     onOpenFile: () -> Unit,
     onOpenSource: (Source) -> Unit,
-    onOpenRecent: (RecentFileUi) -> Unit,
+    onOpenRecent: (LibraryFileUi) -> Unit,
+    onLongPressRecent: (LibraryFileUi) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -118,19 +136,14 @@ private fun HomeContent(
         Spacer(Modifier.height(CadenDimens.SectionGap - chipTouchPadding))
         SectionLabel(stringResource(R.string.section_recent))
         Spacer(Modifier.height(CadenDimens.LabelGap))
-        if (state.recents.isEmpty()) {
-            EmptyLine(stringResource(R.string.recent_empty))
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(CadenDimens.RowGap)) {
-                state.recents.forEach { recent ->
-                    FileRow(
-                        name = recent.name,
-                        detail = recent.detail,
-                        markerColor = recent.kind.markerColor(),
-                        onClick = { onOpenRecent(recent) },
-                    )
-                }
-            }
+        when {
+            !state.loaded -> Unit
+            state.recents.isEmpty() -> EmptyLine(stringResource(R.string.recent_empty))
+            else -> LibraryFileList(
+                files = state.recents,
+                onOpen = onOpenRecent,
+                onLongPress = onLongPressRecent,
+            )
         }
 
         // Keep the last item clear of the floating nav and the system navigation bar.

@@ -57,11 +57,15 @@ internal class ViewerAction(
     val onClick: () -> Unit,
 )
 
-/** Shared viewer top bar: back, file name (one line), and a More menu. */
+/** The top bar's star button: shown once the file is in Caden's library. */
+internal class ViewerStar(val starred: Boolean, val onToggle: () -> Unit)
+
+/** Shared viewer top bar: back, file name (one line), star, and a More menu. */
 @Composable
 internal fun ViewerTopBar(
     title: String,
     onBack: () -> Unit,
+    star: ViewerStar?,
     menu: List<ViewerAction>,
     modifier: Modifier = Modifier,
 ) {
@@ -91,10 +95,17 @@ internal fun ViewerTopBar(
                 .weight(1f)
                 .semantics { heading() },
         )
-        if (menu.isNotEmpty()) {
-            Spacer(Modifier.width(CadenDimens.ViewerBarTitleGap))
-            MoreMenu(menu)
+        if (star != null || menu.isNotEmpty()) Spacer(Modifier.width(CadenDimens.ViewerBarTitleGap))
+        if (star != null) {
+            CadenIconButton(
+                icon = if (star.starred) R.drawable.ic_star_filled else R.drawable.ic_star,
+                contentDescription = stringResource(if (star.starred) R.string.action_unstar else R.string.action_star),
+                onClick = star.onToggle,
+                tint = if (star.starred) colors.accent else colors.textPrimary,
+            )
+            if (menu.isNotEmpty()) Spacer(Modifier.width(CadenDimens.ViewerBarActionGap))
         }
+        if (menu.isNotEmpty()) MoreMenu(menu)
     }
 }
 

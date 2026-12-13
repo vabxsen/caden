@@ -32,4 +32,10 @@ class ViewerActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving the screen (Home, another app, closing): save the page now rather than in 500 ms.
+        viewModel.flushProgress()
+    }
 }

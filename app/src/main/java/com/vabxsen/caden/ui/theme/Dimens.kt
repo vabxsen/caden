@@ -61,6 +61,7 @@ object CadenDimens {
     // Viewers
     val ViewerBarHeight = 60.dp
     val ViewerBarTitleGap = 14.dp
+    val ViewerBarActionGap = 8.dp
     val PageGap = 12.dp
     val PagePillMargin = 12.dp
     val PagePillHorizontalPadding = 12.dp
@@ -71,6 +72,7 @@ object CadenDimens {
 
     /** Bottom sheets: space under the last row. */
     val SheetBottomPadding = 24.dp
+    val SheetRowHeight = 52.dp
 }
 
 /** Motion tokens: quick (150–250 ms) with standard easing. */

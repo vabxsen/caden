@@ -2,18 +2,23 @@ package com.vabxsen.caden.data.files
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,8 +31,8 @@ class SeekableFile(val descriptor: ParcelFileDescriptor, val tempFile: File?)
 
 /**
  * File access through `ContentResolver` only (Storage Access Framework); Caden never reads raw paths.
- * Phase 2: metadata, type detection and opening descriptors. Phase 3 adds persisted permissions and
- * inbox copies for Recents.
+ * Also keeps files reachable for Recents: persisted read access where the sender allows it, otherwise a
+ * copy in `cacheDir/inbox`, served back to Caden (and to apps it shares with) through a FileProvider.
  */
 @Singleton
 class FileRepository @Inject constructor(
@@ -37,6 +42,11 @@ class FileRepository @Inject constructor(
 
     /** Copies made for providers that only hand out pipes, so `PdfRenderer` can seek. */
     private val tempDir: File get() = File(context.cacheDir, "viewer")
+
+    /** Copies of files Caden could only borrow, so Recents can reopen them. */
+    private val inboxDir: File get() = File(context.cacheDir, INBOX_DIR)
+
+    private val inboxAuthority: String get() = "${context.packageName}.files"
 
     /**
      * Reads the name, size and MIME type and detects the kind. [mimeHint] is the type the sending app
@@ -164,5 +174,158 @@ class FileRepository @Inject constructor(
     private fun deleteStaleTemps(dir: File) {
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
         dir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+    }
+
+    /** Tries to keep read access to [uri] across restarts. True if Caden has it now. */
+    suspend fun persistReadAccess(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || isInboxUri(uri)) return@withContext false
+        if (hasPersistedAccess(uri)) return@withContext true
+        try {
+            // Works for picker results; most "Open with" and "Share" senders don't allow it.
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    suspend fun hasPersistedAccess(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+    }
+
+    suspend fun releaseReadAccess(uri: Uri) = withContext(Dispatchers.IO) {
+        try {
+            resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Not held (anymore): nothing to release.
+        }
+    }
+
+    /** True for URIs of Caden's own inbox copies. */
+    fun isInboxUri(uri: Uri): Boolean =
+        uri.scheme == ContentResolver.SCHEME_CONTENT && uri.authority == inboxAuthority
+
+    suspend fun inboxCopyExists(uri: Uri): Boolean = withContext(Dispatchers.IO) { inboxFile(uri)?.isFile == true }
+
+    /**
+     * Copies [uri] to `cacheDir/inbox/<key>/<name>` and returns the copy's URI. The key is a hash of the URI
+     * and size, so opening the same file again reuses its copy. Files over [InboxPolicy.MAX_COPY_BYTES]
+     * fail with [FileError.TooLarge], also when the size was unknown and turns up while copying.
+     */
+    suspend fun copyToInbox(uri: Uri, displayName: String, sizeBytes: Long?, kind: FileKind): FileResult<Uri> =
+        withContext(Dispatchers.IO) {
+            if (sizeBytes != null && sizeBytes > InboxPolicy.MAX_COPY_BYTES) {
+                return@withContext FileResult.Failure(FileError.TooLarge)
+            }
+            val dir = File(inboxDir, inboxKey(uri, sizeBytes))
+            val target = File(dir, InboxPolicy.safeFileName(displayName, kind.extensions.first()))
+            if (target.isFile && (sizeBytes == null || target.length() == sizeBytes)) {
+                target.setLastModified(System.currentTimeMillis())
+                return@withContext FileResult.Success(inboxUriFor(target))
+            }
+            dir.deleteRecursively()
+            dir.mkdirs()
+            val partial = File(dir, target.name + PART_SUFFIX)
+            val error: FileError? = try {
+                val input = resolver.openInputStream(uri)
+                if (input == null) {
+                    FileError.NotFound
+                } else {
+                    val fits = input.use { copyAtMost(it, partial, InboxPolicy.MAX_COPY_BYTES) }
+                    when {
+                        !fits -> FileError.TooLarge
+                        !partial.renameTo(target) -> FileError.Corrupt
+                        else -> null
+                    }
+                }
+            } catch (_: FileNotFoundException) {
+                FileError.NotFound
+            } catch (_: SecurityException) {
+                FileError.PermissionLost
+            } catch (_: IllegalArgumentException) {
+                FileError.NotFound
+            } catch (_: IOException) {
+                FileError.Corrupt
+            }
+            if (error != null) {
+                dir.deleteRecursively()
+                FileResult.Failure(error)
+            } else {
+                FileResult.Success(inboxUriFor(target))
+            }
+        }
+
+    /** Marks an inbox copy as just used. */
+    suspend fun touchInboxCopy(uri: Uri) = withContext(Dispatchers.IO) {
+        inboxFile(uri)?.setLastModified(System.currentTimeMillis())
+    }
+
+    suspend fun deleteInboxCopy(uri: Uri) = withContext(Dispatchers.IO) {
+        inboxFile(uri)?.parentFile?.deleteRecursively()
+    }
+
+    /**
+     * Keeps the inbox under [InboxPolicy.CAP_BYTES]: deletes copies no Recents entry uses (left by a crash),
+     * then the oldest ones, unstarred first. [uses] maps each copy's URI to its Recents entry. Never touches
+     * [keep]. Returns the URIs of deleted copies that had an entry, so their entries can go too.
+     */
+    suspend fun trimInbox(uses: Map<String, InboxPolicy.Use>, keep: String): List<String> =
+        withContext(Dispatchers.IO) {
+            val dirs = inboxDir.listFiles()?.filter { it.isDirectory } ?: return@withContext emptyList()
+            val entries = mutableListOf<InboxPolicy.Entry>()
+            for (dir in dirs) {
+                val file = dir.listFiles()?.firstOrNull { it.isFile && !it.name.endsWith(PART_SUFFIX) }
+                val uri = file?.let { inboxUriFor(it).toString() }
+                val use = uri?.let { uses[it] }
+                if (use == null) {
+                    if (uri != keep) dir.deleteRecursively()
+                    continue
+                }
+                val bytes = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+                entries += InboxPolicy.Entry(uri, bytes, use.lastOpenedAt, use.starred)
+            }
+            val evicted = InboxPolicy.evictions(entries, keep = setOf(keep))
+            evicted.forEach { inboxFile(it.toUri())?.parentFile?.deleteRecursively() }
+            evicted
+        }
+
+    /** The file behind an inbox URI, or null if [uri] isn't one or points outside the inbox. */
+    private fun inboxFile(uri: Uri): File? {
+        if (!isInboxUri(uri)) return null
+        val segments = uri.pathSegments
+        if (segments.size != 3 || segments[0] != INBOX_DIR) return null
+        val root = inboxDir.canonicalFile
+        val file = File(File(root, segments[1]), segments[2]).canonicalFile
+        return file.takeIf { it.parentFile?.parentFile == root }
+    }
+
+    private fun inboxUriFor(file: File): Uri = FileProvider.getUriForFile(context, inboxAuthority, file)
+
+    private fun inboxKey(uri: Uri, sizeBytes: Long?): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest("$uri|${sizeBytes ?: -1}".toByteArray())
+        return digest.take(INBOX_KEY_BYTES).joinToString("") { "%02x".format(it) }
+    }
+
+    /** Copies [input] to [target]. Returns false (and stops) once more than [limit] bytes arrive. */
+    private fun copyAtMost(input: InputStream, target: File, limit: Long): Boolean {
+        var total = 0L
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        target.outputStream().use { output ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > limit) return false
+                output.write(buffer, 0, read)
+            }
+        }
+        return true
+    }
+
+    private companion object {
+        const val INBOX_DIR = "inbox"
+        const val PART_SUFFIX = ".part"
+        const val INBOX_KEY_BYTES = 8
+        const val COPY_BUFFER_BYTES = 64 * 1024
     }
 }

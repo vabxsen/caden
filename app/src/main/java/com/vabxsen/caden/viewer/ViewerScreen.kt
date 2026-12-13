@@ -65,6 +65,7 @@ import com.vabxsen.caden.ui.theme.CadenMotion
 import com.vabxsen.caden.ui.theme.CadenTheme
 import com.vabxsen.caden.viewer.pdf.PdfPages
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 
 /** The viewer: top bar, the document (or a message), File info and snackbars. */
 @Composable
@@ -72,25 +73,39 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ViewerContentScreen(
         state = state,
+        notices = viewModel.notices,
         onBack = onBack,
         readingPosition = viewModel::readingPosition,
         onPageChanged = viewModel::onPageChanged,
         onPositionChanged = viewModel::onPositionChanged,
+        onToggleStar = viewModel::toggleStar,
+        onRemoveMissing = { viewModel.removeMissing(onBack) },
     )
 }
 
 @Composable
 private fun ViewerContentScreen(
     state: ViewerUiState,
+    notices: Flow<ViewerNotice>,
     onBack: () -> Unit,
     readingPosition: () -> ReadingPosition,
     onPageChanged: (Int) -> Unit,
     onPositionChanged: (ReadingPosition) -> Unit,
+    onToggleStar: () -> Unit,
+    onRemoveMissing: () -> Unit,
 ) {
     val colors = CadenTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val tooLargeMessage = stringResource(R.string.viewer_too_large_for_recents)
+    LaunchedEffect(notices) {
+        notices.collect { notice ->
+            when (notice) {
+                ViewerNotice.TOO_LARGE_FOR_RECENTS -> snackbarHostState.showReplacing(scope, tooLargeMessage)
+            }
+        }
+    }
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
 
@@ -103,13 +118,14 @@ private fun ViewerContentScreen(
     val noOtherApp = stringResource(R.string.viewer_no_other_app)
     val cantShare = stringResource(R.string.viewer_cant_share)
     val shareLabel = stringResource(R.string.viewer_share)
-    // Raw file:// paths can't be handed to other apps on modern Android.
-    val canHandOff = file != null && file.uri.scheme == ContentResolver.SCHEME_CONTENT
+    // Raw file:// paths can't be handed to other apps on modern Android, and a missing file can't be either.
+    val canHandOff = file != null && file.uri.scheme == ContentResolver.SCHEME_CONTENT && !state.missingFromLibrary
     val openWithAnotherApp: () -> Unit = {
         if (file != null && !ViewerIntents.openWithAnotherApp(context, file.uri, file.shareMimeType)) {
             snackbarHostState.showReplacing(scope, noOtherApp)
         }
     }
+    val openWithAction = MessageAction(stringResource(R.string.viewer_open_with), R.drawable.ic_open_external, openWithAnotherApp)
     val menu = if (file != null && canHandOff) {
         listOf(
             ViewerAction(shareLabel, R.drawable.ic_share) {
@@ -143,13 +159,26 @@ private fun ViewerContentScreen(
             is ViewerContent.NotYet -> ViewerMessage(
                 icon = R.drawable.ic_info,
                 text = stringResource(R.string.viewer_not_yet),
-                onOpenWith = openWithAnotherApp.takeIf { canHandOff },
+                action = openWithAction.takeIf { canHandOff },
             )
-            is ViewerContent.Failed -> ViewerMessage(
-                icon = content.error.iconRes,
-                text = stringResource(content.error.messageRes),
-                onOpenWith = openWithAnotherApp.takeIf { canHandOff && content.error.offersOtherApp },
-            )
+            is ViewerContent.Failed -> if (state.missingFromLibrary) {
+                // Opened from Recents, Starred or a type list, but deleted or access lost since.
+                ViewerMessage(
+                    icon = R.drawable.ic_file_question,
+                    text = stringResource(R.string.error_not_found),
+                    action = MessageAction(
+                        label = stringResource(R.string.viewer_remove_from_recents),
+                        icon = R.drawable.ic_x,
+                        onClick = onRemoveMissing,
+                    ),
+                )
+            } else {
+                ViewerMessage(
+                    icon = content.error.iconRes,
+                    text = stringResource(content.error.messageRes),
+                    action = openWithAction.takeIf { canHandOff && content.error.offersOtherApp },
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -161,8 +190,9 @@ private fun ViewerContentScreen(
                 slideOutVertically(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) { -it / 2 },
         ) {
             ViewerTopBar(
-                title = file?.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.viewer_untitled),
+                title = state.title ?: stringResource(R.string.viewer_untitled),
                 onBack = onBack,
+                star = state.libraryUri?.takeIf { !state.missingFromLibrary }?.let { ViewerStar(state.starred, onToggleStar) },
                 menu = menu,
             )
         }
@@ -201,12 +231,15 @@ private fun FullScreenEffect(fullScreen: Boolean) {
     }
 }
 
-/** A short centred message with an optional "Open with another app" button. Never a blank screen. */
+/** The button under a viewer message. */
+private class MessageAction(val label: String, @param:DrawableRes val icon: Int, val onClick: () -> Unit)
+
+/** A short centred message with an optional button. Never a blank screen. */
 @Composable
 private fun ViewerMessage(
     @DrawableRes icon: Int,
     text: String,
-    onOpenWith: (() -> Unit)?,
+    action: MessageAction?,
     modifier: Modifier = Modifier,
 ) {
     val colors = CadenTheme.colors
@@ -236,13 +269,9 @@ private fun ViewerMessage(
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
             )
-            if (onOpenWith != null) {
+            if (action != null) {
                 Spacer(Modifier.height(CadenDimens.SectionGap))
-                CadenButton(
-                    text = stringResource(R.string.viewer_open_with),
-                    onClick = onOpenWith,
-                    icon = R.drawable.ic_open_external,
-                )
+                CadenButton(text = action.label, onClick = action.onClick, icon = action.icon)
             }
         }
     }

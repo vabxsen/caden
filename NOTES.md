@@ -4,10 +4,15 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 
 ## Status
 - **Phase 1 (Skeleton and look): built** and committed.
-- **Phase 2 (Opening files and basic PDF viewing): built.** `assembleDebug`, `assembleRelease`, `lint` and
-  the unit tests (`testDebugUnitTest`, 19 type-detection tests) pass. Lint: 0 errors; the only warnings are
-  the intentional Kotlin pin below.
-- Next: Phase 3 (Library), once Phase 2 passes on the phone.
+- **Phase 2 (Opening files and basic PDF viewing): built** and committed. Its checkpoint (a 200-page PDF from
+  WhatsApp, on the phone) still needs the user's test.
+- **Phase 3 (Library): built.** `assembleDebug`, `lint`, the unit tests (`testDebugUnitTest`: 19 type
+  detection, 12 inbox rules) and the Room DAO tests (`connectedDebugAndroidTest`: 10, needs a phone or
+  emulator) pass. Lint: 0 errors; the only warnings are the intentional Kotlin pin below.
+- **Spec change (Dec 13, 2026)**: at the user's request the spec gained 10 features (see "Added features" in
+  `CADEN_SPEC.md`) and three phases: 6 More formats, 7 Reading extras, 8 Mark-up. Polish and release is now
+  Phase 9. Phase 7 starts with a decision for the user (PDF library or built-in APIs only).
+- Next: Phase 4 (Word, Excel, CSV and text), once Phase 3 passes on the phone.
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -46,8 +51,8 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   The merger prints a harmless warning about it ("no other declaration present").
   The only merged permission is androidx.core's internal `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
 - **Phase 1 stubs** (Browse, Starred, Search, Settings, type lists) have no ViewModels yet; each gets its
-  ViewModel and `UiState` in the phase that gives it data. Since Phase 2, a picked file opens in the
-  viewer. The source chips open the picker without the initial-folder hint until Phase 3.
+  ViewModel and `UiState` in the phase that gives it data. Since Phase 3, Home, Starred and the type
+  lists have theirs; Browse, Search and Settings get them in Phase 5.
 
 ## Phase 2 decisions
 - **Viewer entry point**: a separate `ViewerActivity` (the spec's first option) handles "Open with" (VIEW),
@@ -72,9 +77,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   because Android forbids passing `file://` URIs to other apps.
 - **Providers that hand out pipes**: `PdfRenderer` needs a seekable descriptor. A non-seekable one is copied to
   `cacheDir/viewer/`; the copy is deleted when the viewer closes, and leftovers older than a day are swept.
-  This is separate from the Phase 3 inbox.
-- **Picker results are not persisted yet**: `takePersistableUriPermission` and inbox copies come with Recents in
-  Phase 3.
+  This is separate from the inbox (Phase 3).
 - **PDF rendering** (`viewer/pdf`):
   - `PdfDocumentRenderer` runs every `PdfRenderer` call on one `limitedParallelism(1)` dispatcher and
     reads all page sizes on open.
@@ -89,18 +92,62 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   `background`. Each bitmap is rendered at exactly the page's on-screen pixel width (zoom arrives in Phase 5).
 - **Reading position** is saved in `SavedStateHandle` as "first page on screen + fraction of that page", not
   as a pixel offset. Rotation, split-screen resizes and process death therefore land on the same spot. The
-  page under the middle of the screen is saved too, for Phase 3 progress.
+  page under the middle of the screen is saved too, and goes to Room (Phase 3).
 - **Full-screen reading**: tapping a page hides the top bar and the system bars (swipe from the edge brings the
   system bars back for a moment). The PDF bottom controls (slider, thumbnails and so on) are Phase 5.
 - **Top bar** (all viewers): back, file name (one line, ellipsis), and a More menu with Share, Open with
-  another app and File info (a bottom sheet with name, type, size and pages). Star arrives with Phase 3 and
-  search with Phase 5. Share and "Open with another app" use the system chooser with Caden left out.
+  another app and File info (a bottom sheet with name, type, size and pages). Star arrived in Phase 3;
+  search arrives in Phase 5. Share and "Open with another app" use the system chooser with Caden left out.
 - **Messages**: a spinner appears only if opening takes over 400 ms. Errors are one line with an icon, plus
   "Open with another app" for damaged, password-protected and unsupported files. Word, Excel, CSV and text
   files show "Word, Excel, CSV and text files open in Phase 4" with "Open with another app".
 - **Error wording**: NotFound uses the spec's "This file is no longer available". PermissionLost (access
   revoked, or a `file://` path) says "Caden doesn't have permission to open this file", which is more
-  accurate on first open. Phase 3 Recents will still say "no longer available".
+  accurate on first open. Files opened from Recents, Starred or a type list say "no longer available" (below).
+
+## Phase 3 decisions
+- **Room** (`caden.db`, table `recent_files`). The schema is exported to `app/schemas` and checked in, so later
+  versions migrate instead of wiping Recents. Beyond the spec's columns:
+  - `sourceUri`: the URI an inbox copy was made from, so opening that URI again finds the entry;
+  - `inRecents`: a starred file removed from Recents stays in Starred;
+  - `sizeBytes` is nullable, because some providers don't report a size.
+
+  The `GrantedFolder` table and the `searchByName` / `clearRecents` queries come with Browse, Search and
+  Settings in Phase 5.
+- **Keeping access** (`LibraryRepository.recordOpen`), once a file has opened:
+  1. Caden tries `takePersistableUriPermission`, which works for picker results.
+  2. Otherwise it copies the file to `cacheDir/inbox/<hash of URI + size>/<original name>`. The copy runs in
+     the background while the file is already on screen, so it doesn't slow the first page.
+- **Serving inbox copies**: they are served through a non-exported FileProvider (`${applicationId}.files`,
+  inbox folder only). The viewer, Share and "Open with another app" treat a copy like any other
+  `content://` file, and the original name shows in the title.
+- **Same file, new URI**: some apps hand out a new URI every time. Caden looks for the URI, then the URI a
+  copy came from, then the same name + size + type. It updates that entry rather than adding a duplicate,
+  keeping its star and page. A copy whose source changed size is replaced.
+- **Inbox cap (1 GB)**: oldest copies go first, but unstarred before starred (the spec only says oldest
+  first). An evicted copy's entry leaves Recents. Copies with no entry (left by a crash) are deleted.
+- **Over 300 MB**: the file opens but isn't copied or added to Recents. A snackbar says "This file is over
+  300 MB, so it won't stay in Recents". When the size is unknown, copying stops at 300 MB.
+- **Removing**:
+  - "Remove from recents" releases the persisted access or deletes the copy, and deletes the entry.
+  - A starred file only leaves Recent and stays in Starred. Unstarring it later forgets it.
+- **Reading progress**: the page under the middle of the screen. It is saved 500 ms after it stops changing
+  and again when the viewer stops (Home, another app, Back). The save runs in an app-wide scope, so it
+  finishes even after the viewer closes. Reopening puts that page at the top.
+- **Recent rows**: "Page 34 of 82" once a PDF has been read past page 1, otherwise when it was opened
+  ("Just now", "5 minutes ago", "Yesterday"). Home shows the last 8.
+- **Viewer**: a Star button (orange when starred) sits beside More once the file is in the library.
+- **"No longer available"**: a file opened from Recents, Starred or a type list that can't be read (deleted
+  or access lost) shows "This file is no longer available" with "Remove from Recents". That forgets it
+  (star too) and closes the viewer.
+- **Type lists** show every known file of that type (Recents and Starred; Browse folders join in Phase 5), with
+  the size on each row. A Sort button (Recent / Name / Size) appears once there are 2+ files; the choice
+  lasts while the screen is open.
+- **Long-press sheet** on any library row: Star/Unstar, Share, Open with another app, and Remove from recents
+  (left out for a starred file that is already out of Recents).
+- **Source chips** pass `EXTRA_INITIAL_URI`. Caden can't check which Telegram folder exists without storage
+  access, so it uses `Android/media/org.telegram.messenger/...` on Android 11+ and `Telegram/...` before.
+- **Background failures** (a failed save, say) are logged to logcat only, never sent anywhere.
 
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
@@ -110,7 +157,11 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Large screens in landscape** render big bitmaps, about 33 MB per page on a 2400 px wide screen.
   Prefetch switches off there to stay inside the cache.
 - **Password-protected PDFs** show a message for now; the password prompt (where supported) is Phase 5.
-- **Files opened with "Open with" or "Share"** don't appear in Recents until Phase 3.
+- **Inbox copies live in `cacheDir`** (as the spec says). Android may clear them when storage runs low, and so
+  does "Clear cache" in the app's system settings. Those files then show "no longer available".
+- **Persisted access is capped by Android** per app. Past the cap Android drops the oldest grants, so very old
+  picked files may become "no longer available".
+- **The DAO tests are instrumented** (they need a phone or emulator: `gradlew connectedDebugAndroidTest`).
 - Dark page mode (Phase 5) will invert photos too.
 - Word/Excel layouts will be close to MS Office but not pixel-perfect; complex layouts, charts, SmartArt
   and unusual fonts may differ. SheetJS does not recalculate formulas: stored results are shown.
