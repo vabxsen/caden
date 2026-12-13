@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window, splash and launcher colours only. Compose UI colours live in ui/theme/Color.kt. -->
+    <color name="caden_background">#FF121316</color>
+    <color name="caden_pdf">#FFFF7A59</color>
+    <color name="icon_page">#FFFFFFFF</color>
+    <color name="ic_launcher_background">#FF121316</color>
+</resources>

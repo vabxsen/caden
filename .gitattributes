@@ -1,0 +1,9 @@
+# Normalise text to LF in the repo; keep the Windows script CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+gradlew text eol=lf
+
+# Binary assets
+*.jar binary
+*.ttf binary
+*.png binary

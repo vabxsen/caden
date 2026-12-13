@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Caden" parent="Base.Theme.Caden">
+        <item name="android:windowSplashScreenBackground">@color/caden_background</item>
+    </style>
+</resources>

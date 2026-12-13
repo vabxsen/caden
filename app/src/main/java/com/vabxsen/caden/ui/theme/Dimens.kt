@@ -1,0 +1,71 @@
+package com.vabxsen.caden.ui.theme
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.ui.unit.dp
+
+/** Spacing and size tokens from the design system. */
+object CadenDimens {
+    // Screen
+    val ScreenHorizontal = 20.dp
+    val ScreenTop = 24.dp
+    val SectionGap = 20.dp
+    val LabelGap = 8.dp
+
+    // Touch
+    val MinTouchTarget = 44.dp
+
+    // File-type tiles
+    val TileHeight = 120.dp
+    val TileRadius = 22.dp
+    val TilePadding = 16.dp
+    val TileGap = 12.dp
+    val TileIcon = 26.dp
+    val DashedBorderWidth = 1.5.dp
+    val DashLength = 5.dp
+    val DashGap = 4.dp
+
+    // Source chips (40dp visual, centred in a 44dp touch target)
+    val ChipHeight = 40.dp
+    val ChipHorizontalPadding = 14.dp
+    val ChipGap = 8.dp
+
+    // File rows
+    val RowHeight = 60.dp
+    val RowGap = 6.dp
+    val RowBarWidth = 10.dp
+    val RowBarHeight = 40.dp
+    val RowBarToText = 14.dp
+
+    // Icon buttons
+    val IconButtonSize = 44.dp
+    val IconButtonIcon = 20.dp
+
+    // Floating nav pill
+    val NavHeight = 64.dp
+    val NavBottomOffset = 24.dp
+    val NavBorderWidth = 1.dp
+    val NavInnerPadding = 8.dp
+    val NavItemWidth = 64.dp
+    val NavItemHeight = 48.dp
+    val NavItemGap = 4.dp
+    val NavIcon = 22.dp
+
+    /** Space to leave under scrolling content so the floating nav never covers it. */
+    val NavClearance = NavHeight + NavBottomOffset + 16.dp
+
+    // Misc
+    val TypeDot = 8.dp
+    val SearchFieldHeight = 48.dp
+}
+
+/** Motion tokens: quick (150–250 ms) with standard easing. */
+object CadenMotion {
+    const val FAST_MS = 150
+    const val STANDARD_MS = 200
+    const val SLOW_MS = 250
+    const val PRESSED_SCALE = 0.97f
+
+    /** Material "standard" easing curve. */
+    val StandardEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+}
