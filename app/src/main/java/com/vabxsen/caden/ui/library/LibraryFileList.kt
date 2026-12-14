@@ -42,16 +42,27 @@ fun LibraryFileList(
     withSize: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(CadenDimens.RowGap)) {
-        files.forEach { file ->
-            FileRow(
-                name = file.name,
-                detail = libraryDetail(file, withSize),
-                markerColor = file.kind.markerColor(),
-                onClick = { onOpen(file) },
-                onLongClick = { onLongPress(file) },
-            )
-        }
+        files.forEach { file -> LibraryFileRow(file, onOpen, onLongPress, withSize = withSize) }
     }
+}
+
+/** One library file: tap opens, long-press asks for the actions sheet. For lazy lists. */
+@Composable
+fun LibraryFileRow(
+    file: LibraryFileUi,
+    onOpen: (LibraryFileUi) -> Unit,
+    onLongPress: (LibraryFileUi) -> Unit,
+    modifier: Modifier = Modifier,
+    withSize: Boolean = false,
+) {
+    FileRow(
+        name = file.name,
+        detail = libraryDetail(file, withSize),
+        markerColor = file.kind.markerColor(),
+        onClick = { onOpen(file) },
+        onLongClick = { onLongPress(file) },
+        modifier = modifier,
+    )
 }
 
 /**
@@ -94,7 +105,7 @@ fun FileActionsSheet(
                     .padding(horizontal = CadenDimens.ScreenHorizontal)
                     .padding(bottom = CadenDimens.LabelGap),
             )
-            SheetAction(
+            if (file.inLibrary) SheetAction(
                 icon = if (file.starred) R.drawable.ic_star_filled else R.drawable.ic_star,
                 label = stringResource(if (file.starred) R.string.action_unstar else R.string.action_star),
             ) {

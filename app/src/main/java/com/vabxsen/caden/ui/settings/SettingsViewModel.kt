@@ -4,11 +4,19 @@ import android.content.Intent
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vabxsen.caden.data.ApplicationScope
 import com.vabxsen.caden.data.defaults.DefaultApp
 import com.vabxsen.caden.data.defaults.DefaultViewerRepository
 import com.vabxsen.caden.data.files.FileKind
+import com.vabxsen.caden.data.library.LibraryRepository
+import com.vabxsen.caden.data.settings.PdfPageMode
+import com.vabxsen.caden.data.settings.PdfScrollDirection
+import com.vabxsen.caden.data.settings.ReaderSettings
+import com.vabxsen.caden.data.settings.SettingsRepository
 import com.vabxsen.caden.ui.theme.CadenMotion
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +27,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** One-off messages for the Settings snackbar. */
+enum class SettingsNotice { RECENTS_CLEARED }
 
 /** One file type and the app that opens it now. */
 @Immutable
@@ -45,15 +56,62 @@ data class SettingsUiState(
     /** Empty until the first check has run. */
     val defaults: List<DefaultViewerRow> = emptyList(),
     val sheet: DefaultViewerSheet? = null,
+    /** Null until read from DataStore. */
+    val reader: ReaderSettings? = null,
+    /** Clear recents is waiting for the user to confirm. */
+    val confirmClearRecents: Boolean = false,
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val defaults: DefaultViewerRepository,
+    private val settings: SettingsRepository,
+    private val library: LibraryRepository,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    private val _notices = Channel<SettingsNotice>(Channel.BUFFERED)
+
+    /** One-off messages for the snackbar. */
+    val notices: Flow<SettingsNotice> = _notices.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            settings.settings.collect { reader -> _uiState.update { it.copy(reader = reader) } }
+        }
+    }
+
+    fun setDefaultPdfMode(mode: PdfPageMode) {
+        appScope.launch { settings.setDefaultPdfMode(mode) }
+    }
+
+    fun setKeepScreenOn(on: Boolean) {
+        appScope.launch { settings.setKeepScreenOn(on) }
+    }
+
+    fun setPdfScrollDirection(direction: PdfScrollDirection) {
+        appScope.launch { settings.setPdfScrollDirection(direction) }
+    }
+
+    /** Asks before clearing Recents. */
+    fun askClearRecents() {
+        _uiState.update { it.copy(confirmClearRecents = true) }
+    }
+
+    fun dismissClearRecents() {
+        _uiState.update { it.copy(confirmClearRecents = false) }
+    }
+
+    fun clearRecents() {
+        _uiState.update { it.copy(confirmClearRecents = false) }
+        viewModelScope.launch {
+            appScope.async { library.clearRecents() }.await()
+            _notices.send(SettingsNotice.RECENTS_CLEARED)
+        }
+    }
 
     private val _launches = Channel<Intent>(Channel.BUFFERED)
 

@@ -3,7 +3,7 @@ package com.vabxsen.caden.viewer.pdf
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
-import android.graphics.pdf.PdfRenderer
+import android.graphics.RectF
 import androidx.compose.runtime.Immutable
 import androidx.core.graphics.createBitmap
 import com.vabxsen.caden.data.files.FileError
@@ -34,12 +34,12 @@ data class PageSize(val width: Int, val height: Int) {
 }
 
 /**
- * Wraps [PdfRenderer], which allows one open page at a time and is not thread-safe: every call runs on
- * one single-threaded dispatcher. Page sizes are read once on open so the list can lay pages out before
- * their bitmaps exist.
+ * Wraps Android's PDF renderer, which allows one open page at a time and is not thread-safe: every call
+ * runs on one single-threaded dispatcher. Page sizes are read once on open so the list can lay pages out
+ * before their bitmaps exist.
  */
 class PdfDocumentRenderer private constructor(
-    private val renderer: PdfRenderer,
+    private val renderer: PdfBackend,
     private val dispatcher: CoroutineDispatcher,
     val pageSizes: List<PageSize>,
     private val tempFile: File?,
@@ -49,6 +49,9 @@ class PdfDocumentRenderer private constructor(
     private var closed = false
 
     val pageCount: Int get() = pageSizes.size
+
+    /** True where this device can search the PDF's text (Android's newer PDF APIs). */
+    val canSearch: Boolean get() = renderer.canSearch
 
     /**
      * Bitmap size for page [index] rendered [widthPx] wide, capped at [MAX_BITMAP_SIDE] on the long
@@ -84,13 +87,28 @@ class PdfDocumentRenderer private constructor(
                 val matrix = Matrix().apply {
                     setScale(width / page.width.toFloat(), height / page.height.toFloat())
                 }
-                page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                page.render(bitmap, matrix)
             }
             // Start uploading the texture now, off the frame that first draws it.
             bitmap.prepareToDraw()
             onRendered(bitmap)
             bitmap
         }
+
+    /**
+     * Finds [query] on page [index]: each match's boxes in page points. Empty where this device can't search
+     * or once the document is closed.
+     */
+    suspend fun search(index: Int, query: String): List<List<RectF>> = withContext(dispatcher) {
+        if (closed || !renderer.canSearch) return@withContext emptyList()
+        ensureActive()
+        try {
+            renderer.openPage(index).use { page -> page.search(query) }
+        } catch (_: RuntimeException) {
+            // A broken page has nothing to find; the rest of the document still gets searched.
+            emptyList()
+        }
+    }
 
     /** Closes the renderer (and its descriptor) after any render in progress finishes. */
     override fun close() {
@@ -107,13 +125,17 @@ class PdfDocumentRenderer private constructor(
 
         private val closeScope = CoroutineScope(SupervisorJob())
 
-        /** Opens [file]. Takes ownership of its descriptor in every case. */
+        /**
+         * Opens [file], with [password] if given (only on devices with [PdfBackends.hasNewApis]). Takes ownership
+         * of its descriptor in every case. A PDF that needs a password, or a wrong password, gives
+         * [FileError.PasswordProtected].
+         */
         @OptIn(ExperimentalCoroutinesApi::class)
-        suspend fun open(file: SeekableFile): FileResult<PdfDocumentRenderer> {
+        suspend fun open(file: SeekableFile, password: String? = null): FileResult<PdfDocumentRenderer> {
             val dispatcher = Dispatchers.IO.limitedParallelism(1)
             return withContext(dispatcher) {
                 val renderer = try {
-                    PdfRenderer(file.descriptor)
+                    PdfBackends.open(file.descriptor, password)
                 } catch (_: SecurityException) {
                     file.discard()
                     return@withContext FileResult.Failure(FileError.PasswordProtected)

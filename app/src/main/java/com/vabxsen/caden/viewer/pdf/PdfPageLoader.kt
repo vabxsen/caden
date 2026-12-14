@@ -16,13 +16,18 @@ import kotlin.math.abs
  * - [renderWindow] renders the visible pages first (nearest the centre first), then 2 pages ahead and
  *   1 behind. The caller runs it with `collectLatest`, so renders for pages that scroll away are
  *   cancelled.
+ * - Thumbnails have their own, smaller cache, so the thumbnails sheet never pushes out the pages.
  *
- * Main-thread API except for the cache, which is thread-safe.
+ * Main-thread API except for the caches, which are thread-safe.
  */
 @Stable
 class PdfPageLoader(val document: PdfDocumentRenderer) {
 
-    private val cache = object : LruCache<PageKey, Bitmap>(cacheBytes()) {
+    private val cache = object : LruCache<PageKey, Bitmap>(cacheBytes(PAGE_CACHE_FRACTION)) {
+        override fun sizeOf(key: PageKey, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    private val thumbnails = object : LruCache<PageKey, Bitmap>(cacheBytes(THUMBNAIL_CACHE_FRACTION)) {
         override fun sizeOf(key: PageKey, value: Bitmap): Int = value.allocationByteCount
     }
 
@@ -35,14 +40,17 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     val pageCount: Int get() = document.pageCount
 
     /**
-     * Best bitmap for page [index] at [widthPx]: the on-screen one (possibly an older size, scaled until
+     * Best bitmap for page [index] at [widthPx]: the on-screen one (possibly another size, scaled until
      * the sharper one is ready), else a prefetched one from the cache. Null means "show a placeholder".
      */
     fun bitmap(index: Int, widthPx: Int): Bitmap? = shown[index] ?: cache.get(PageKey(index, widthPx))
 
-    /** Renders [visible] pages for a list [widthPx] wide, then prefetches around them. */
-    suspend fun renderWindow(visible: IntRange, center: Int, widthPx: Int) {
-        if (visible.isEmpty() || widthPx <= 0) return
+    /**
+     * Renders [visible] pages, then prefetches around them. [widthFor] gives each page's bitmap width in
+     * pixels: the width on screen times the zoom (pages can differ in horizontal mode).
+     */
+    suspend fun renderWindow(visible: IntRange, center: Int, widthFor: (Int) -> Int) {
+        if (visible.isEmpty()) return
         val lastPage = pageCount - 1
         val onScreen = visible.filter { it in 0..lastPage }.sortedBy { abs(it - center) }
 
@@ -50,20 +58,41 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
         shown.keys.filter { it !in onScreen }.forEach { shown.remove(it) }
 
         for (index in onScreen) {
+            val widthPx = widthFor(index)
+            if (widthPx <= 0) continue
             val bitmap = sharpBitmap(index, widthPx) ?: continue
             if (shown[index] !== bitmap) shown[index] = bitmap
         }
 
         val ahead = listOf(visible.last + 1, visible.last + 2, visible.first - 1).filter { it in 0..lastPage }
         for (index in ahead) {
-            // Skip prefetching pages too big to stay in the cache (e.g. landscape on a small heap).
+            val widthPx = widthFor(index)
+            if (widthPx <= 0) continue
+            // Skip prefetching pages too big to stay in the cache (zoomed in, or landscape on a small heap).
             val (w, h) = document.bitmapSize(index, widthPx)
             if (w.toLong() * h * BYTES_PER_PIXEL > cache.maxSize() / 3) break
             if (cache.get(PageKey(index, widthPx)) == null) renderPage(index, widthPx)
         }
     }
 
-    /** A bitmap of page [index] at the current width, from screen, cache or a fresh render. */
+    /** A small render of page [index], [widthPx] wide, for the thumbnails sheet. */
+    suspend fun thumbnail(index: Int, widthPx: Int): Bitmap? {
+        if (widthPx <= 0 || index in failed) return null
+        val key = PageKey(index, widthPx)
+        thumbnails.get(key)?.let { return it }
+        return try {
+            document.render(index, widthPx) { bitmap -> thumbnails.put(key, bitmap) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: OutOfMemoryError) {
+            thumbnails.evictAll()
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    /** A bitmap of page [index] at [widthPx], from screen, cache or a fresh render. */
     private suspend fun sharpBitmap(index: Int, widthPx: Int): Bitmap? {
         val (targetWidth, _) = document.bitmapSize(index, widthPx)
         shown[index]?.takeIf { it.width == targetWidth }?.let { return it }
@@ -80,6 +109,7 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
         } catch (_: OutOfMemoryError) {
             // Free what we can; the page keeps its placeholder until the next pass.
             cache.evictAll()
+            thumbnails.evictAll()
             null
         } catch (_: RuntimeException) {
             failed += index
@@ -91,6 +121,7 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     fun close() {
         shown.clear()
         cache.evictAll()
+        thumbnails.evictAll()
         document.close()
     }
 
@@ -98,7 +129,11 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
 
     private companion object {
         const val BYTES_PER_PIXEL = 4
+        const val PAGE_CACHE_FRACTION = 8
+        const val THUMBNAIL_CACHE_FRACTION = 32
 
-        fun cacheBytes(): Int = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        /** 1/[fraction] of the app's max heap. */
+        fun cacheBytes(fraction: Int): Int =
+            (Runtime.getRuntime().maxMemory() / fraction).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 }

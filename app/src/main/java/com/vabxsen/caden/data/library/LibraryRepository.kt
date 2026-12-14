@@ -7,6 +7,7 @@ import com.vabxsen.caden.data.files.FileError
 import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.data.files.FileRepository
 import com.vabxsen.caden.data.files.FileResult
+import com.vabxsen.caden.data.files.FolderUris
 import com.vabxsen.caden.data.files.InboxPolicy
 import com.vabxsen.caden.data.files.OpenedFile
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,9 @@ class LibraryRepository @Inject constructor(
     fun byType(kind: FileKind): Flow<List<RecentFile>> = dao.byType(kind)
 
     fun observe(uri: String): Flow<RecentFile?> = dao.observe(uri)
+
+    /** Library entries for files opened from a folder granted in Browse. */
+    fun underFolder(treeUri: String): Flow<List<RecentFile>> = dao.observeWithUriPrefix(FolderUris.documentPrefix(treeUri))
 
     suspend fun get(uri: String): RecentFile? = dao.get(uri)
 
@@ -134,6 +138,26 @@ class LibraryRepository @Inject constructor(
         dao.get(uri)?.let { forget(it) }
     }
 
+    /** Settings, Clear recents: every file leaves Recent; starred files stay in Starred. */
+    suspend fun clearRecents() = withContext(Dispatchers.IO) {
+        recordLock.withLock {
+            dao.inRecents().forEach { entry -> if (entry.starred) dao.hideFromRecents(entry.uri) else forget(entry) }
+        }
+    }
+
+    /** Files opened through a folder granted in Browse that is being removed: Caden can't reopen them. */
+    suspend fun forgetUnderFolder(treeUri: String) = withContext(Dispatchers.IO) {
+        recordLock.withLock {
+            dao.withUriPrefix(FolderUris.documentPrefix(treeUri)).forEach { dao.delete(it.uri) }
+        }
+    }
+
+    /** Recents and Starred entries whose name contains [query], most recently opened first; updates live. */
+    fun searchByName(query: String, limit: Int = SEARCH_LIMIT): Flow<List<RecentFile>> {
+        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return dao.searchByName(escaped, limit)
+    }
+
     private suspend fun forget(entry: RecentFile) {
         dao.delete(entry.uri)
         if (entry.isInboxCopy) files.deleteInboxCopy(entry.uri.toUri()) else files.releaseReadAccess(entry.uri.toUri())
@@ -157,5 +181,8 @@ class LibraryRepository @Inject constructor(
     companion object {
         /** Home shows this many recent files. */
         const val RECENTS_SHOWN = 8
+
+        /** Search shows at most this many library files. */
+        const val SEARCH_LIMIT = 200
     }
 }

@@ -112,6 +112,8 @@ internal fun ViewerSearchBar(
 @Composable
 private fun countLabel(search: ViewerSearch): String? = when {
     search.query.isEmpty() -> null
+    // A PDF is searched page by page; the count shows once there is a current match.
+    search.searching && search.current < 0 -> stringResource(R.string.search_searching)
     search.total == 0 -> stringResource(R.string.search_none)
     search.capped -> stringResource(R.string.search_count_capped, search.current + 1, search.total)
     else -> stringResource(R.string.search_count, search.current + 1, search.total)

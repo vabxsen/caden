@@ -58,6 +58,10 @@ object CadenDimens {
     // Misc
     val TypeDot = 8.dp
     val SearchFieldHeight = 48.dp
+    val SearchFieldIcon = 18.dp
+    val SearchFieldIconGap = 10.dp
+    /** Search screen: space between the back button and the field. */
+    val SearchBackGap = 12.dp
     val FieldHorizontalPadding = 14.dp
     val FieldBorderWidth = 1.dp
 
@@ -86,6 +90,28 @@ object CadenDimens {
     /** Bottom sheets: space under the last row. */
     val SheetBottomPadding = 24.dp
     val SheetRowHeight = 52.dp
+
+    // Settings and dialogs
+    /** Two-choice pills (Normal / Dark page): the light "selected" pill sits this far inside the track. */
+    val ChoiceInset = 4.dp
+    val DialogPadding = 20.dp
+    val DialogMaxWidth = 400.dp
+    /** Space between a dialog's buttons. */
+    val DialogButtonGap = 8.dp
+    val LicenceTextPadding = 16.dp
+
+    // PDF viewer controls
+    /** Bottom controls: page slider row, then the button row. */
+    val ControlsVerticalPadding = 8.dp
+    val ControlsGap = 4.dp
+    val SliderPageLabelWidth = 36.dp
+    /** Thumbnails sheet: 3 columns, this far apart, with a 2 dp orange outline on the current page. */
+    val ThumbnailGap = 12.dp
+    val ThumbnailOutline = 2.dp
+    val ThumbnailLabelGap = 4.dp
+
+    // Browse
+    val FolderIcon = 22.dp
 }
 
 /** Motion tokens: quick (150–250 ms) with standard easing. */

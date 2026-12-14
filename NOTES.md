@@ -13,10 +13,13 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   warnings are the intentional Kotlin pin below. Checked on the emulator in airplane mode.
 - **Default viewer in Settings (added at the user's request, Dec 14, 2026): built.** Not in the spec's Settings
   list; see "Default viewer" below. 60 unit tests pass.
+- **Phase 5 (PDF extras, Browse, Search and Settings): built**, not committed yet. `assembleDebug`,
+  `assembleRelease`, `lint` and 75 unit tests pass. Checked on the Android 17 emulator: every PDF control,
+  horizontal mode, the password prompt, a granted folder listing its files, Search and Settings.
 - **Spec change (Dec 13, 2026)**: at the user's request the spec gained 10 features (see "Added features" in
   `CADEN_SPEC.md`) and three phases: 6 More formats, 7 Reading extras, 8 Mark-up. Polish and release is now
   Phase 9. Phase 7 starts with a decision for the user (PDF library or built-in APIs only).
-- Next: Phase 5 (Settings, polish of the viewers, PDF search), once Phase 4 passes on the phone.
+- Next: Phase 6 (More formats), once Phase 5 passes on the phone.
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -232,6 +235,56 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   explains the way out: give that app "Always" once, then clear it in its settings, which also clears what
   Android remembered. Clearing is not offered in App info until the app has an "Always" choice.
 
+## Phase 5 decisions
+- **Settings are in DataStore** (`data/settings/SettingsRepository.kt`): default PDF page mode (Normal or Dark
+  page), PDF scroll direction (Vertical or Horizontal) and keep screen on (off by default; it applies to every
+  viewer, not only PDFs). The page mode is only a default: the moon button changes it for the open file, and
+  that choice survives rotation but isn't saved per file.
+- **Zoom (vertical)**: pinch from 1x to 5x around the fingers, double-tap toggles 1x and 2.5x at the tap. The
+  page list is laid out at its zoomed width and scaled from the top-left, so the gaps between pages scale too,
+  but the space kept clear for the top bar and the controls stays the same on screen. Pages re-render sharp
+  200 ms after zooming stops. Bitmaps are capped at 4096 px on the long side, so pages at 5x on a large
+  screen are slightly soft. **The zoom is saved per file** in Room (the existing `zoom` column) with the page;
+  the sideways pan is kept across rotation but not saved.
+- **Horizontal mode** is a pager, one page at a time, each page fitted inside the safe area with the bars over
+  it. Zoom there is per page (pinch, double-tap); while zoomed, a swipe pans instead of turning the page.
+  Turning the page resets the zoom to 1x.
+- **Controls bar** (PDFs only, at the bottom, hidden with the top bar on a tap): an orange page slider that
+  moves through the document while dragging, Thumbnails (a bottom sheet, 3 columns, the current page outlined
+  in orange), Dark page, Go to page (a number dialog, "1 to N", Go only for a valid page) and Share.
+- **Dark page** recolours each page with a colour matrix: white becomes the theme's `surface` and black becomes
+  `textPrimary`, so text reads like the rest of the app and page edges still show against the darker gaps
+  (`background`). Thumbnails in the sheet use `background` as paper since the sheet itself is `surface`.
+  Photos are recoloured too (see limitations).
+- **PDF text search** uses `PdfRenderer` (Android 15+) or `PdfRendererPreV` (Android 11 to 14 with SDK
+  extension 13+). Other phones have no search API, so the search button is hidden for PDFs there, as the spec
+  says. Pages are searched one by one in the background and matches appear as they are found; the first match
+  shown is the first one at or after the current page. Matches get the translucent orange box, the current
+  one stronger. Search stops at 1,000 matches.
+- **Password-protected PDFs** show a password prompt on the same two backends. A wrong password says so and
+  keeps the prompt. **Passwords are never stored**, not in Room, not in saved state: after rotation or process
+  death the user types it again. Where the backends aren't available the old "password protected" message stays.
+- **Folders (Browse)** use `ACTION_OPEN_DOCUMENT_TREE` with a persisted read grant; only folders are kept, in a
+  new `granted_folders` table (Room v2, auto-migration from v1). Listing uses `DocumentsContract` child queries
+  directly rather than `DocumentFile`, which makes one query per file for name, type and size and is far
+  slower on big folders. A folder screen shows subfolders, then supported files; tapping a file opens it like any
+  other and it joins Recents.
+- **Android 11+ blocks some folders** in the picker (the storage root, Download itself, Android/data). If the
+  user backs out of the picker, Browse says to pick a folder inside them instead.
+- **Removing a folder** (swipe or long-press) asks first, in a dialog rather than an Undo snackbar, because it
+  releases the grant and also forgets Recents and Starred entries opened from that folder; Undo couldn't
+  restore the grant without the picker.
+- **Folder index**: for Search and the type lists, Caden walks the granted folders in the background (up to 8
+  levels deep, 5,000 files, 2,000 folder queries) and keeps the list in memory only. It refreshes when Browse, a
+  type list or Search opens, unless it ran in the last 10 seconds. Type lists show folder files next to opened
+  ones; files not opened yet show their folder name, can't be starred, and sort by modified date under "Recent".
+- **Search** matches part of the file name in Recents, Starred, the inbox and the granted folders, as you type
+  (250 ms pause), grouped by type in the Home tile order. A file found both in the library and in a folder shows
+  once: the same address, or the same name and size (a file first opened through the picker or "Open with" has
+  a different address from the same file in a folder).
+- **Licences screen** (Settings, About) was built now, since Settings needed it; the spec lists it again
+  in Phase 9.
+
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
@@ -239,13 +292,23 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   Compose are noticeably slower than release builds.
 - **Large screens in landscape** render big bitmaps, about 33 MB per page on a 2400 px wide screen.
   Prefetch switches off there to stay inside the cache.
-- **Password-protected PDFs** show a message for now; the password prompt (where supported) is Phase 5.
+- **PDF search and passwords need Android 11+**: Android 15+, or 11 to 14 with SDK extension 13 (most phones
+  updated through Google Play system updates). Older phones get no PDF search button and a "password protected"
+  message.
 - **Inbox copies live in `cacheDir`** (as the spec says). Android may clear them when storage runs low, and so
   does "Clear cache" in the app's system settings. Those files then show "no longer available".
 - **Persisted access is capped by Android** per app. Past the cap Android drops the oldest grants, so very old
   picked files may become "no longer available".
 - **The DAO tests are instrumented** (they need a phone or emulator: `gradlew connectedDebugAndroidTest`).
-- Dark page mode (Phase 5) will invert photos too.
+- **Dark page recolours photos and colour too** (it maps the whole page, not just text and paper).
+- **Folder search reads names only**, from an in-memory index capped at 5,000 files and 8 levels; files past
+  that are listed in their folder but not found by Search. Room's name search ignores case for ASCII only
+  (`LIKE`), so a library entry named "École" isn't found by "école"; folder files match in full Unicode.
+- **Folder rows** use a folder icon, which doesn't line up exactly with the colour bars of file rows.
+- **Folders on removable or cloud providers** list as fast as the provider answers; a provider that is slow
+  or offline shows "This folder can't be opened".
+- **On phone storage, a file that moves or is renamed** in a granted folder gets a new address, so its Recents entry
+  shows "no longer available" and the file appears again, unopened, in the folder.
 - Word/Excel layouts will be close to MS Office but not pixel-perfect; complex layouts, charts, SmartArt
   and unusual fonts may differ. SheetJS does not recalculate formulas: stored results are shown.
 - **Word page breaks** follow the breaks Word saved in the file (`lastRenderedPageBreak`) and explicit

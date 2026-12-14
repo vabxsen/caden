@@ -15,6 +15,9 @@ object CadenShapes {
     val Field = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(percent = 50)
     val Menu = RoundedCornerShape(14.dp)
+    val Dialog = RoundedCornerShape(CadenDimens.TileRadius)
+    /** PDF thumbnails: square-ish corners so the page edge still reads as paper. */
+    val Thumbnail = RoundedCornerShape(4.dp)
 }
 
 internal val CadenMaterialShapes = Shapes(

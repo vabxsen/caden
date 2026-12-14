@@ -37,9 +37,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.ui.browse.BrowseScreen
+import com.vabxsen.caden.ui.browse.FolderScreen
 import com.vabxsen.caden.ui.browse.TypeListScreen
 import com.vabxsen.caden.ui.components.CadenSnackbarHost
 import com.vabxsen.caden.ui.components.FloatingNavBar
@@ -49,6 +51,7 @@ import com.vabxsen.caden.ui.components.showReplacing
 import com.vabxsen.caden.ui.home.HomeScreen
 import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.search.SearchScreen
+import com.vabxsen.caden.ui.settings.LicencesScreen
 import com.vabxsen.caden.ui.settings.SettingsScreen
 import com.vabxsen.caden.ui.starred.StarredScreen
 import com.vabxsen.caden.ui.theme.CadenDimens
@@ -112,7 +115,25 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
                     onMessage = showMessage,
                 )
             }
-            composable<BrowseRoute> { BrowseScreen() }
+            composable<BrowseRoute> { entry ->
+                BrowseScreen(
+                    onOpenFolder = { folder ->
+                        entry.ifResumed { navController.navigate(FolderRoute(folder.treeUri, folder.displayName)) }
+                    },
+                    onMessage = showMessage,
+                )
+            }
+            composable<FolderRoute> { entry ->
+                val route = entry.toRoute<FolderRoute>()
+                FolderScreen(
+                    onBack = { entry.ifResumed { navController.popBackStack() } },
+                    onOpenFolder = { child ->
+                        entry.ifResumed { navController.navigate(FolderRoute(route.treeUri, child.name, child.documentId)) }
+                    },
+                    onOpen = openLibraryFile,
+                    onMessage = showMessage,
+                )
+            }
             composable<StarredRoute> { StarredScreen(onOpen = openLibraryFile, onMessage = showMessage) }
             composable<TypeListRoute> { entry ->
                 TypeListScreen(
@@ -123,10 +144,21 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
                 )
             }
             composable<SearchRoute> { entry ->
-                SearchScreen(onBack = { entry.ifResumed { navController.popBackStack() } })
+                SearchScreen(
+                    onBack = { entry.ifResumed { navController.popBackStack() } },
+                    onOpen = openLibraryFile,
+                    onMessage = showMessage,
+                )
             }
             composable<SettingsRoute> { entry ->
-                SettingsScreen(onBack = { entry.ifResumed { navController.popBackStack() } })
+                SettingsScreen(
+                    onBack = { entry.ifResumed { navController.popBackStack() } },
+                    onOpenLicences = { entry.ifResumed { navController.navigate(LicencesRoute) } },
+                    onMessage = showMessage,
+                )
+            }
+            composable<LicencesRoute> { entry ->
+                LicencesScreen(onBack = { entry.ifResumed { navController.popBackStack() } })
             }
         }
 
@@ -162,12 +194,13 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
 }
 
 private fun NavDestination.showsNav(): Boolean =
-    hasRoute<HomeRoute>() || hasRoute<BrowseRoute>() || hasRoute<StarredRoute>() || hasRoute<TypeListRoute>()
+    hasRoute<HomeRoute>() || hasRoute<BrowseRoute>() || hasRoute<FolderRoute>() || hasRoute<StarredRoute>() ||
+        hasRoute<TypeListRoute>()
 
-/** Type lists belong to Home, so Home stays highlighted there. */
+/** Type lists belong to Home and folders to Browse, so their tab stays highlighted there. */
 private fun NavDestination?.selectedTab(): TopTab = when {
     this == null -> TopTab.HOME
-    hasRoute<BrowseRoute>() -> TopTab.BROWSE
+    hasRoute<BrowseRoute>() || hasRoute<FolderRoute>() -> TopTab.BROWSE
     hasRoute<StarredRoute>() -> TopTab.STARRED
     else -> TopTab.HOME
 }

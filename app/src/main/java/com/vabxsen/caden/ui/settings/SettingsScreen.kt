@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,19 +19,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -41,9 +44,15 @@ import com.vabxsen.caden.BuildConfig
 import com.vabxsen.caden.R
 import com.vabxsen.caden.data.defaults.DefaultApp
 import com.vabxsen.caden.data.files.FileKind
+import com.vabxsen.caden.data.settings.PdfPageMode
+import com.vabxsen.caden.data.settings.PdfScrollDirection
+import com.vabxsen.caden.data.settings.ReaderSettings
 import com.vabxsen.caden.ui.components.CadenButton
+import com.vabxsen.caden.ui.components.CadenDialog
+import com.vabxsen.caden.ui.components.CadenSwitch
+import com.vabxsen.caden.ui.components.Choice
+import com.vabxsen.caden.ui.components.ChoicePills
 import com.vabxsen.caden.ui.components.CadenScreen
-import com.vabxsen.caden.ui.components.EmptyLine
 import com.vabxsen.caden.ui.components.ScreenHeader
 import com.vabxsen.caden.ui.components.SectionLabel
 import com.vabxsen.caden.ui.components.markerColor
@@ -51,15 +60,26 @@ import com.vabxsen.caden.ui.library.SheetAction
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
 
-/** Settings: which app opens each file type, and About. Reading settings arrive in Phase 5. */
+/** Settings: which app opens each file type, reading settings, Clear recents, and About. */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenLicences: () -> Unit,
+    onMessage: (String) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val clearedMessage = stringResource(R.string.settings_recents_cleared)
+    val currentOnMessage by rememberUpdatedState(onMessage)
+    LaunchedEffect(viewModel) {
+        viewModel.notices.collect { notice ->
+            when (notice) {
+                SettingsNotice.RECENTS_CLEARED -> currentOnMessage(clearedMessage)
+            }
+        }
+    }
 
     // Check again whenever Settings comes back, above all after Android's "Open with" box.
     LifecycleResumeEffect(viewModel) {
@@ -88,8 +108,24 @@ fun SettingsScreen(
             onMakeDefault = viewModel::makeCadenDefault,
         )
 
+        state.reader?.let { reader ->
+            Spacer(Modifier.height(CadenDimens.SectionGap))
+            ReadingSection(
+                reader = reader,
+                onPdfMode = viewModel::setDefaultPdfMode,
+                onScrollDirection = viewModel::setPdfScrollDirection,
+                onKeepScreenOn = viewModel::setKeepScreenOn,
+            )
+        }
+
         Spacer(Modifier.height(CadenDimens.SectionGap))
-        EmptyLine(stringResource(R.string.settings_coming))
+        SectionLabel(stringResource(R.string.settings_library))
+        Spacer(Modifier.height(CadenDimens.LabelGap))
+        CadenButton(
+            text = stringResource(R.string.settings_clear_recents),
+            icon = R.drawable.ic_x,
+            onClick = viewModel::askClearRecents,
+        )
 
         Spacer(Modifier.height(CadenDimens.SectionGap))
         SectionLabel(stringResource(R.string.settings_about))
@@ -106,10 +142,47 @@ fun SettingsScreen(
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(CadenDimens.LabelGap))
             Text(
                 text = BuildConfig.VERSION_NAME,
                 style = CadenTheme.type.metadata,
+                color = colors.textSecondary,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = CadenDimens.MinTouchTarget)
+                .clickable(role = Role.Button, onClick = onOpenLicences),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_licences),
+                style = CadenTheme.type.fileName,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(CadenDimens.LabelGap))
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                modifier = Modifier.size(CadenDimens.IconButtonIcon),
+                tint = colors.textSecondary,
+            )
+        }
+    }
+
+    if (state.confirmClearRecents) {
+        CadenDialog(
+            title = stringResource(R.string.settings_clear_recents_title),
+            confirmLabel = stringResource(R.string.settings_clear_recents_confirm),
+            dismissLabel = stringResource(R.string.action_cancel),
+            onConfirm = viewModel::clearRecents,
+            onDismiss = viewModel::dismissClearRecents,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_clear_recents_body),
+                style = CadenTheme.type.body,
                 color = colors.textSecondary,
             )
         }
@@ -133,6 +206,63 @@ fun SettingsScreen(
         )
         null -> Unit
     }
+}
+
+/** Default PDF page mode, PDF scroll direction and Keep screen on. */
+@Composable
+private fun ReadingSection(
+    reader: ReaderSettings,
+    onPdfMode: (PdfPageMode) -> Unit,
+    onScrollDirection: (PdfScrollDirection) -> Unit,
+    onKeepScreenOn: (Boolean) -> Unit,
+) {
+    val colors = CadenTheme.colors
+    SectionLabel(stringResource(R.string.settings_reading))
+    Spacer(Modifier.height(CadenDimens.LabelGap))
+    SettingTitle(stringResource(R.string.settings_pdf_mode))
+    Spacer(Modifier.height(CadenDimens.LabelGap))
+    ChoicePills(
+        choices = listOf(
+            Choice(PdfPageMode.NORMAL, stringResource(R.string.settings_pdf_mode_normal)),
+            Choice(PdfPageMode.DARK_PAGE, stringResource(R.string.settings_pdf_mode_dark)),
+        ),
+        selected = reader.defaultPdfMode,
+        onSelect = onPdfMode,
+    )
+    Spacer(Modifier.height(CadenDimens.SectionGap))
+    SettingTitle(stringResource(R.string.settings_scroll_direction))
+    Spacer(Modifier.height(CadenDimens.LabelGap))
+    ChoicePills(
+        choices = listOf(
+            Choice(PdfScrollDirection.VERTICAL, stringResource(R.string.settings_scroll_vertical)),
+            Choice(PdfScrollDirection.HORIZONTAL, stringResource(R.string.settings_scroll_horizontal)),
+        ),
+        selected = reader.pdfScrollDirection,
+        onSelect = onScrollDirection,
+    )
+    Spacer(Modifier.height(CadenDimens.LabelGap))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = CadenDimens.MinTouchTarget)
+            .toggleable(value = reader.keepScreenOn, role = Role.Switch, onValueChange = onKeepScreenOn),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.settings_keep_screen_on),
+            style = CadenTheme.type.fileName,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(CadenDimens.LabelGap))
+        // The whole row toggles, so the switch itself is not a separate touch target.
+        CadenSwitch(checked = reader.keepScreenOn, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun SettingTitle(text: String) {
+    Text(text = text, style = CadenTheme.type.fileName, color = CadenTheme.colors.textPrimary)
 }
 
 /** One row per file type with the app that opens it, and the button that walks through the rest. */

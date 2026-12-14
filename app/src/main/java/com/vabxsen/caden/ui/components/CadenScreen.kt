@@ -2,6 +2,8 @@ package com.vabxsen.caden.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,6 +17,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -46,4 +52,33 @@ fun CadenScreen(
         if (clearNav) Spacer(Modifier.height(CadenDimens.NavClearance))
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
+}
+
+/**
+ * [CadenScreen] for long lists: the same padding, but a `LazyColumn`, so only rows on screen are composed.
+ * [header] scrolls with the list.
+ */
+@Composable
+fun CadenListScreen(
+    modifier: Modifier = Modifier,
+    clearNav: Boolean = true,
+    state: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
+    val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LazyColumn(
+        state = state,
+        modifier = modifier
+            .fillMaxSize()
+            .background(CadenTheme.colors.background)
+            .statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        contentPadding = PaddingValues(
+            start = CadenDimens.ScreenHorizontal,
+            end = CadenDimens.ScreenHorizontal,
+            top = CadenDimens.ScreenTop,
+            bottom = if (clearNav) navBar + CadenDimens.NavClearance else navBar,
+        ),
+        content = content,
+    )
 }

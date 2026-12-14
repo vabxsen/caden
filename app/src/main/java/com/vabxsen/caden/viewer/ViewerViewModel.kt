@@ -12,11 +12,18 @@ import com.vabxsen.caden.data.files.FileResult
 import com.vabxsen.caden.data.files.OpenedFile
 import com.vabxsen.caden.data.library.LibraryRepository
 import com.vabxsen.caden.data.library.RecordResult
+import com.vabxsen.caden.data.settings.PdfPageMode
+import com.vabxsen.caden.data.settings.PdfScrollDirection
+import com.vabxsen.caden.data.settings.SettingsRepository
 import com.vabxsen.caden.viewer.office.OfficeCommand
 import com.vabxsen.caden.viewer.office.OfficeEvent
 import com.vabxsen.caden.viewer.office.OfficeFormat
 import com.vabxsen.caden.viewer.pdf.PageSize
+import com.vabxsen.caden.viewer.pdf.PdfBackends
 import com.vabxsen.caden.viewer.pdf.PdfDocumentRenderer
+import com.vabxsen.caden.viewer.pdf.PdfJump
+import com.vabxsen.caden.viewer.pdf.PdfMatch
+import com.vabxsen.caden.viewer.pdf.PdfMatches
 import com.vabxsen.caden.viewer.pdf.PdfPageLoader
 import com.vabxsen.caden.viewer.text.TextDocument
 import com.vabxsen.caden.viewer.text.TextMatches
@@ -49,12 +56,20 @@ import javax.inject.Inject
 sealed interface ViewerContent {
     data object Loading : ViewerContent
 
-    /** A PDF ready to scroll. */
+    /** A PDF ready to scroll. [canSearch] where the device can search its text. */
     @Immutable
     data class Pdf(
         val loader: PdfPageLoader,
         val pageSizes: List<PageSize>,
+        val canSearch: Boolean,
     ) : ViewerContent
+
+    /**
+     * A password-protected PDF on a device that can open one: asking for the password. [wrong] after one
+     * that didn't work; [checking] while trying one.
+     */
+    @Immutable
+    data class PdfPassword(val wrong: Boolean = false, val checking: Boolean = false) : ViewerContent
 
     /**
      * Word, Excel or CSV in the locked-down WebView. [ready] once the page has laid the file out; then
@@ -84,8 +99,9 @@ sealed interface ViewerContent {
 data class ReadingPosition(val page: Int, val offsetFraction: Float)
 
 /**
- * Search inside the open file. [current] is 0-based (-1 with no matches). For text files the view model
- * finds the matches itself ([textMatches]); Word and Excel report them from the WebView.
+ * Search inside the open file. [current] is 0-based (-1 with no matches). For text files and PDFs the view
+ * model finds the matches itself ([textMatches], [pdfMatches]); Word and Excel report them from the WebView.
+ * [searching] while a PDF is still being searched page by page.
  */
 @Immutable
 data class ViewerSearch(
@@ -95,6 +111,8 @@ data class ViewerSearch(
     val total: Int = 0,
     val capped: Boolean = false,
     val textMatches: TextMatches? = null,
+    val pdfMatches: PdfMatches? = null,
+    val searching: Boolean = false,
 )
 
 /** One-off messages for the viewer's snackbar. */
@@ -118,14 +136,21 @@ data class ViewerUiState(
     val search: ViewerSearch = ViewerSearch(),
     /** Text files: the monospace font option. */
     val monospace: Boolean = false,
+    /** PDFs: dark page mode for this file (starts from the Settings default). */
+    val darkPage: Boolean = false,
+    /** PDFs: one page per screen, swiping sideways (Settings). */
+    val horizontal: Boolean = false,
+    /** Settings, Keep screen on while reading. */
+    val keepScreenOn: Boolean = false,
 ) {
     val title: String? get() = file?.displayName?.takeIf { it.isNotBlank() } ?: libraryName
 
-    /** Search is offered once a Word, Excel, CSV or (non-empty) text file is on screen. */
+    /** Search is offered once a Word, Excel, CSV, (non-empty) text file or searchable PDF is on screen. */
     val searchable: Boolean
         get() = when (content) {
             is ViewerContent.Office -> content.ready
             is ViewerContent.Text -> !content.document.isEmpty
+            is ViewerContent.Pdf -> content.canSearch
             else -> false
         }
 }
@@ -144,6 +169,7 @@ data class ViewerUiState(
 class ViewerViewModel @Inject constructor(
     private val files: FileRepository,
     private val library: LibraryRepository,
+    private val settings: SettingsRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
@@ -159,7 +185,17 @@ class ViewerViewModel @Inject constructor(
     /** Commands for the Word and Excel page (sheet tabs, search), run by the viewer's WebView. */
     val officeCommands: Flow<OfficeCommand> = _officeCommands.receiveAsFlow()
 
+    // Conflated: only the latest place to go matters (the page slider sends many while dragging).
+    private val _pdfJumps = Channel<PdfJump>(Channel.CONFLATED)
+
+    /** Pages and search matches for the PDF view to move to. */
+    val pdfJumps: Flow<PdfJump> = _pdfJumps.receiveAsFlow()
+
     private val currentPage = MutableStateFlow<Int?>(null)
+
+    /** The PDF page under the middle of the screen, for the page slider (null before the first layout). */
+    val pdfPage: StateFlow<Int?> = currentPage.asStateFlow()
+    private val currentZoom = MutableStateFlow<Float?>(null)
     private val libraryUri = MutableStateFlow<String?>(null)
     private val searchQuery = MutableStateFlow("")
 
@@ -170,9 +206,24 @@ class ViewerViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(libraryUri.filterNotNull(), currentPage.filterNotNull()) { uri, page -> uri to page }
+            combine(libraryUri.filterNotNull(), currentPage.filterNotNull(), currentZoom) { uri, page, zoom ->
+                Triple(uri, page, zoom)
+            }
                 .debounce(PROGRESS_SAVE_DELAY_MS)
-                .collect { (uri, page) -> library.saveProgress(uri, page) }
+                .collect { (uri, page, zoom) -> library.saveProgress(uri, page, zoom) }
+        }
+        viewModelScope.launch {
+            settings.settings.collect { reader ->
+                // Dark page starts from the Settings default, then belongs to this file until it closes.
+                if (savedState.get<Boolean>(KEY_DARK) == null) savedState[KEY_DARK] = reader.defaultPdfMode == PdfPageMode.DARK_PAGE
+                _uiState.update {
+                    it.copy(
+                        darkPage = savedState.get<Boolean>(KEY_DARK) ?: false,
+                        horizontal = reader.pdfScrollDirection == PdfScrollDirection.HORIZONTAL,
+                        keepScreenOn = reader.keepScreenOn,
+                    )
+                }
+            }
         }
         viewModelScope.launch {
             searchQuery
@@ -200,6 +251,8 @@ class ViewerViewModel @Inject constructor(
             savedState[KEY_PAGE] = 0
             savedState.remove<Int>(KEY_TOP_PAGE)
             savedState.remove<Float>(KEY_TOP_FRACTION)
+            savedState.remove<Float>(KEY_ZOOM)
+            savedState.remove<Float>(KEY_PAN)
         }
         viewModelScope.launch {
             when (val described = files.describe(uri, target.mimeHint)) {
@@ -207,12 +260,20 @@ class ViewerViewModel @Inject constructor(
                 is FileResult.Success -> {
                     val file = described.value
                     _uiState.update { it.copy(file = file) }
-                    if (freshOpen) library.find(file)?.lastPage?.let { savedState[KEY_PAGE] = it }
+                    if (freshOpen) {
+                        library.find(file)?.let { entry ->
+                            entry.lastPage?.let { savedState[KEY_PAGE] = it }
+                            entry.zoom?.let { savedState[KEY_ZOOM] = it }
+                        }
+                    }
+                    // So paging doesn't write over the saved zoom with "none".
+                    currentZoom.value = savedState.get<Float>(KEY_ZOOM)
                     when (val content = contentFor(file)) {
                         ViewerContent.Loading -> Unit
                         is ViewerContent.Failed -> showFailure(uri.toString(), content.error)
-                        // Word and Excel go into Recents once the page has laid them out (onOfficeEvent).
-                        is ViewerContent.Office -> _uiState.update { it.copy(content = content) }
+                        // Word and Excel go into Recents once the page has laid them out (onOfficeEvent);
+                        // a locked PDF once it opens with its password.
+                        is ViewerContent.Office, is ViewerContent.PdfPassword -> _uiState.update { it.copy(content = content) }
                         else -> {
                             _uiState.update { it.copy(content = content) }
                             record(file, pageCount = (content as? ViewerContent.Pdf)?.pageSizes?.size)
@@ -242,6 +303,48 @@ class ViewerViewModel @Inject constructor(
             ReadingPosition(top, savedState.get<Float>(KEY_TOP_FRACTION) ?: 0f)
         } else {
             ReadingPosition(savedState.get<Int>(KEY_PAGE) ?: 0, 0f)
+        }
+    }
+
+    /** PDF zoom and sideways position to start at: kept across rotation, else the zoom saved for this file. */
+    fun initialZoom(): Pair<Float, Float> =
+        (savedState.get<Float>(KEY_ZOOM) ?: 1f) to (savedState.get<Float>(KEY_PAN) ?: 0f)
+
+    /** PDF zoom or pan settled (vertical mode); the zoom goes to Room with the page. */
+    fun onZoomChanged(zoom: Float, panFraction: Float) {
+        savedState[KEY_ZOOM] = zoom
+        savedState[KEY_PAN] = panFraction
+        currentZoom.value = zoom
+    }
+
+    /** Moves the PDF to [page] (slider, thumbnails, Jump to page). */
+    fun jumpToPage(page: Int) {
+        val pdf = _uiState.value.content as? ViewerContent.Pdf ?: return
+        _pdfJumps.trySend(PdfJump.ToPage(page.coerceIn(0, pdf.pageSizes.size - 1)))
+    }
+
+    fun toggleDarkPage() {
+        val dark = !_uiState.value.darkPage
+        savedState[KEY_DARK] = dark
+        _uiState.update { it.copy(darkPage = dark) }
+    }
+
+    /** Tries [password] on a locked PDF. It is kept only for this attempt, never saved. */
+    fun submitPassword(password: String) {
+        val state = _uiState.value
+        val prompt = state.content as? ViewerContent.PdfPassword ?: return
+        val file = state.file ?: return
+        if (prompt.checking) return
+        _uiState.update { it.copy(content = prompt.copy(checking = true)) }
+        viewModelScope.launch {
+            when (val content = openPdf(file, password)) {
+                is ViewerContent.Failed -> showFailure(file.uri.toString(), content.error)
+                is ViewerContent.Pdf -> {
+                    _uiState.update { it.copy(content = content) }
+                    record(file, pageCount = content.pageSizes.size)
+                }
+                else -> _uiState.update { it.copy(content = content) }
+            }
         }
     }
 
@@ -343,6 +446,13 @@ class ViewerViewModel @Inject constructor(
                 it.copy(search = search.copy(current = (search.current + step + search.total) % search.total))
             }
             is ViewerContent.Office -> _officeCommands.trySend(OfficeCommand.Step(forward))
+            is ViewerContent.Pdf -> {
+                val matches = search.pdfMatches ?: return
+                val step = if (forward) 1 else -1
+                val next = (search.current + step + matches.matches.size) % matches.matches.size
+                _uiState.update { it.copy(search = it.search.copy(current = next)) }
+                _pdfJumps.trySend(PdfJump.ToMatch(matches.matches[next]))
+            }
             else -> Unit
         }
     }
@@ -373,8 +483,61 @@ class ViewerViewModel @Inject constructor(
                 if (query.isEmpty()) _uiState.update { it.copy(search = it.search.copy(current = -1, total = 0, capped = false)) }
                 if (content.ready) _officeCommands.send(OfficeCommand.Search(query))
             }
+            is ViewerContent.Pdf -> searchPdf(content.loader.document, query)
             else -> Unit
         }
+    }
+
+    /**
+     * Searches the PDF page by page, showing matches as they are found. The current match is the first one
+     * from the page being read onwards (else the first in the document), and the view moves to it.
+     * Cancelled by the next query.
+     */
+    private suspend fun searchPdf(document: PdfDocumentRenderer, query: String) {
+        fun publish(found: List<PdfMatch>, current: Int, capped: Boolean, searching: Boolean) = _uiState.update {
+            if (!it.search.open) return@update it
+            it.copy(
+                search = it.search.copy(
+                    current = current,
+                    total = found.size,
+                    capped = capped,
+                    pdfMatches = if (found.isEmpty()) null else PdfMatches(found),
+                    searching = searching,
+                ),
+            )
+        }
+        if (query.isBlank()) {
+            publish(emptyList(), current = -1, capped = false, searching = false)
+            return
+        }
+        publish(emptyList(), current = -1, capped = false, searching = true)
+        val from = currentPage.value ?: 0
+        val found = mutableListOf<PdfMatch>()
+        var current = -1
+        var capped = false
+        for (page in 0 until document.pageCount) {
+            val boxes = document.search(page, query)
+            if (boxes.isEmpty()) continue
+            val firstOnPage = found.size
+            for (match in boxes) {
+                if (found.size >= MAX_PDF_MATCHES) {
+                    capped = true
+                    break
+                }
+                found += PdfMatch(page, match)
+            }
+            if (current == -1 && page >= from && found.size > firstOnPage) {
+                current = firstOnPage
+                _pdfJumps.trySend(PdfJump.ToMatch(found[current]))
+            }
+            publish(found.toList(), current, capped, searching = !capped)
+            if (capped) break
+        }
+        if (current == -1 && found.isNotEmpty()) {
+            current = 0
+            _pdfJumps.trySend(PdfJump.ToMatch(found[0]))
+        }
+        publish(found.toList(), current, capped, searching = false)
     }
 
     private fun fail(error: FileError) {
@@ -455,15 +618,23 @@ class ViewerViewModel @Inject constructor(
             )
         }
 
-    private suspend fun openPdf(file: OpenedFile): ViewerContent {
+    /**
+     * Opens a PDF, with [password] when the user typed one. A locked PDF asks for its password where the
+     * device can open one, else says it can't be opened here.
+     */
+    private suspend fun openPdf(file: OpenedFile, password: String? = null): ViewerContent {
         val seekable = when (val result = files.openSeekable(file.uri)) {
             is FileResult.Failure -> return ViewerContent.Failed(result.error)
             is FileResult.Success -> result.value
         }
         // Not cancellable, so an opened renderer is never dropped without being closed.
-        val opened = withContext(NonCancellable) { PdfDocumentRenderer.open(seekable) }
+        val opened = withContext(NonCancellable) { PdfDocumentRenderer.open(seekable, password) }
         return when (opened) {
-            is FileResult.Failure -> ViewerContent.Failed(opened.error)
+            is FileResult.Failure -> if (opened.error == FileError.PasswordProtected && PdfBackends.hasNewApis) {
+                ViewerContent.PdfPassword(wrong = password != null)
+            } else {
+                ViewerContent.Failed(opened.error)
+            }
             is FileResult.Success -> {
                 val document = opened.value
                 if (cleared) {
@@ -471,7 +642,7 @@ class ViewerViewModel @Inject constructor(
                     return ViewerContent.Loading
                 }
                 val pdfLoader = PdfPageLoader(document).also { loader = it }
-                ViewerContent.Pdf(pdfLoader, document.pageSizes)
+                ViewerContent.Pdf(pdfLoader, document.pageSizes, document.canSearch)
             }
         }
     }
@@ -490,6 +661,12 @@ class ViewerViewModel @Inject constructor(
         const val KEY_TOP_FRACTION = "viewer_top_fraction"
         const val KEY_SHEET = "viewer_sheet"
         const val KEY_MONOSPACE = "viewer_monospace"
+        const val KEY_DARK = "viewer_dark_page"
+        const val KEY_ZOOM = "viewer_zoom"
+        const val KEY_PAN = "viewer_pan"
+
+        /** PDF search stops after this many matches ("1000+"). */
+        const val MAX_PDF_MATCHES = 1_000
 
         /** Room is written this long after the page stops changing. */
         const val PROGRESS_SAVE_DELAY_MS = 500L

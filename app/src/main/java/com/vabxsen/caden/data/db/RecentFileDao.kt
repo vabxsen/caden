@@ -40,6 +40,27 @@ interface RecentFileDao {
     @Query("SELECT * FROM recent_files WHERE isInboxCopy = 1")
     suspend fun inboxCopies(): List<RecentFile>
 
+    /**
+     * Files in Recents or Starred whose name contains [query] (case-insensitive for ASCII letters).
+     * The caller escapes `%`, `_` and `\` in [query] with a backslash.
+     */
+    @Query(
+        "SELECT * FROM recent_files WHERE displayName LIKE '%' || :query || '%' ESCAPE '\\' " +
+            "ORDER BY lastOpenedAt DESC LIMIT :limit",
+    )
+    fun searchByName(query: String, limit: Int): Flow<List<RecentFile>>
+
+    /** Everything Recent shows, for Clear recents. */
+    @Query("SELECT * FROM recent_files WHERE inRecents = 1")
+    suspend fun inRecents(): List<RecentFile>
+
+    /** Entries whose URI starts with [prefix]: files reached through one folder granted in Browse. */
+    @Query("SELECT * FROM recent_files WHERE substr(uri, 1, length(:prefix)) = :prefix")
+    suspend fun withUriPrefix(prefix: String): List<RecentFile>
+
+    @Query("SELECT * FROM recent_files WHERE substr(uri, 1, length(:prefix)) = :prefix")
+    fun observeWithUriPrefix(prefix: String): Flow<List<RecentFile>>
+
     @Upsert
     suspend fun upsert(file: RecentFile)
 

@@ -1,5 +1,6 @@
 package com.vabxsen.caden.ui.search
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldDecorator
@@ -24,7 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,44 +40,104 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vabxsen.caden.R
+import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.ui.components.CadenIconButton
-import com.vabxsen.caden.ui.components.CadenScreen
+import com.vabxsen.caden.ui.components.CadenListScreen
 import com.vabxsen.caden.ui.components.EmptyLine
+import com.vabxsen.caden.ui.components.SectionLabel
+import com.vabxsen.caden.ui.library.FileActionsSheet
+import com.vabxsen.caden.ui.library.LibraryFileRow
+import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
 
-/** Phase 1: the field is focused on open. Searching (debounced, grouped by type) is Phase 5. */
+/**
+ * Search: the field is focused on open. File names in Recents, Starred and granted folders are searched as
+ * you type, and results are grouped by type. Tap opens; long-press offers Star, Share and so on.
+ */
 @Composable
-fun SearchScreen(onBack: () -> Unit) {
-    val query = rememberTextFieldState()
+fun SearchScreen(
+    onBack: () -> Unit,
+    onOpen: (LibraryFileUi) -> Unit,
+    onMessage: (String) -> Unit,
+    viewModel: SearchViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Kept in the view model too (saved state), so rotation and process death keep the query.
+    val query = rememberTextFieldState(viewModel.initialQuery)
+    LaunchedEffect(query) { snapshotFlow { query.text.toString() }.collect(viewModel::onQueryChanged) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    var selected by remember { mutableStateOf<LibraryFileUi?>(null) }
 
-    CadenScreen(clearNav = false) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CadenIconButton(
-                icon = R.drawable.ic_arrow_left,
-                contentDescription = stringResource(R.string.action_back),
-                onClick = onBack,
-            )
-            Spacer(Modifier.width(12.dp))
-            SearchField(
-                state = query,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester),
-            )
+    CadenListScreen(clearNav = false, modifier = Modifier.imePadding()) {
+        item(key = "field", contentType = "field") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CadenIconButton(
+                    icon = R.drawable.ic_arrow_left,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = onBack,
+                )
+                Spacer(Modifier.width(CadenDimens.SearchBackGap))
+                SearchField(
+                    state = query,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                )
+            }
         }
-        Spacer(Modifier.height(CadenDimens.SectionGap))
-        EmptyLine(stringResource(R.string.search_coming))
+        if (state.searched.isNotEmpty() && state.empty) {
+            item(key = "none", contentType = "empty") {
+                Spacer(Modifier.height(CadenDimens.SectionGap))
+                EmptyLine(stringResource(if (state.indexing) R.string.search_looking else R.string.search_no_results))
+            }
+        }
+        state.groups.forEach { group ->
+            item(key = "label:" + group.kind.name, contentType = "label") {
+                Spacer(Modifier.height(CadenDimens.SectionGap))
+                SectionLabel(stringResource(group.kind.searchGroupRes))
+                Spacer(Modifier.height(CadenDimens.LabelGap))
+            }
+            items(group.files, key = { group.kind.name + ":" + it.uri }, contentType = { "file" }) { file ->
+                LibraryFileRow(
+                    file = file,
+                    onOpen = onOpen,
+                    onLongPress = { selected = it },
+                    modifier = Modifier.padding(bottom = CadenDimens.RowGap),
+                )
+            }
+        }
+    }
+
+    selected?.let { file ->
+        FileActionsSheet(
+            file = file,
+            onDismiss = { selected = null },
+            onToggleStar = { viewModel.toggleStar(file) },
+            onRemoveFromRecents = { viewModel.removeFromRecents(file) },
+            onMessage = onMessage,
+        )
     }
 }
+
+/** The heading over one type's results. */
+@get:StringRes
+private val FileKind.searchGroupRes: Int
+    get() = when (this) {
+        FileKind.PDF -> R.string.search_group_pdf
+        FileKind.DOCX -> R.string.search_group_word
+        FileKind.XLSX -> R.string.search_group_excel
+        FileKind.CSV -> R.string.search_group_csv
+        FileKind.TXT -> R.string.search_group_text
+    }
 
 @Composable
 private fun SearchField(
@@ -97,20 +163,20 @@ private fun SearchField(
                     .clip(CadenShapes.Field)
                     .background(colors.surface)
                     .border(
-                        width = 1.dp,
+                        width = CadenDimens.FieldBorderWidth,
                         color = if (focused) colors.accent else colors.surface,
                         shape = CadenShapes.Field,
                     )
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = CadenDimens.FieldHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_search),
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(CadenDimens.SearchFieldIcon),
                     tint = colors.textSecondary,
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(CadenDimens.SearchFieldIconGap))
                 Box(Modifier.weight(1f)) {
                     if (state.text.isEmpty()) {
                         Text(

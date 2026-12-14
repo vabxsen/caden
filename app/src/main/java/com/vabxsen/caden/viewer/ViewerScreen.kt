@@ -35,6 +35,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -69,7 +70,15 @@ import com.vabxsen.caden.viewer.office.OfficeFormat
 import com.vabxsen.caden.viewer.office.OfficeHooks
 import com.vabxsen.caden.viewer.office.Spreadsheet
 import com.vabxsen.caden.viewer.office.WordDocument
+import com.vabxsen.caden.viewer.pdf.JumpToPageDialog
+import com.vabxsen.caden.viewer.pdf.PdfControls
+import com.vabxsen.caden.viewer.pdf.PdfControlsHeight
+import com.vabxsen.caden.viewer.pdf.PdfHooks
+import com.vabxsen.caden.viewer.pdf.PdfLook
+import com.vabxsen.caden.viewer.pdf.PdfPager
 import com.vabxsen.caden.viewer.pdf.PdfPages
+import com.vabxsen.caden.viewer.pdf.PdfPasswordPrompt
+import com.vabxsen.caden.viewer.pdf.ThumbnailsSheet
 import com.vabxsen.caden.viewer.text.TextViewer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -78,12 +87,13 @@ import kotlinx.coroutines.flow.Flow
 @Composable
 fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pdfPage by viewModel.pdfPage.collectAsStateWithLifecycle()
     val callbacks = remember(viewModel, onBack) {
         ViewerCallbacks(
             onBack = onBack,
-            readingPosition = viewModel::readingPosition,
-            onPageChanged = viewModel::onPageChanged,
-            onPositionChanged = viewModel::onPositionChanged,
+            onJumpToPage = viewModel::jumpToPage,
+            onToggleDark = viewModel::toggleDarkPage,
+            onSubmitPassword = viewModel::submitPassword,
             onToggleStar = viewModel::toggleStar,
             onRemoveMissing = { viewModel.removeMissing(onBack) },
             onOpenSearch = viewModel::openSearch,
@@ -91,6 +101,16 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
             onSearchQuery = viewModel::onSearchQueryChanged,
             onSearchStep = viewModel::stepSearch,
             onToggleMonospace = viewModel::toggleMonospace,
+        )
+    }
+    val pdfHooks = remember(viewModel) {
+        PdfHooks(
+            readingPosition = viewModel::readingPosition,
+            initialZoom = viewModel::initialZoom,
+            jumps = viewModel.pdfJumps,
+            onPageChanged = viewModel::onPageChanged,
+            onPositionChanged = viewModel::onPositionChanged,
+            onZoomChanged = viewModel::onZoomChanged,
         )
     }
     val officeHooks = remember(viewModel) {
@@ -103,15 +123,22 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
             onSelectSheet = viewModel::selectSheet,
         )
     }
-    ViewerContentScreen(state = state, notices = viewModel.notices, callbacks = callbacks, officeHooks = officeHooks)
+    ViewerContentScreen(
+        state = state,
+        pdfPage = pdfPage ?: viewModel.readingPosition().page,
+        notices = viewModel.notices,
+        callbacks = callbacks,
+        pdfHooks = pdfHooks,
+        officeHooks = officeHooks,
+    )
 }
 
 /** Everything the viewer screen can ask of its view model. */
 private class ViewerCallbacks(
     val onBack: () -> Unit,
-    val readingPosition: () -> ReadingPosition,
-    val onPageChanged: (Int) -> Unit,
-    val onPositionChanged: (ReadingPosition) -> Unit,
+    val onJumpToPage: (Int) -> Unit,
+    val onToggleDark: () -> Unit,
+    val onSubmitPassword: (String) -> Unit,
     val onToggleStar: () -> Unit,
     val onRemoveMissing: () -> Unit,
     val onOpenSearch: () -> Unit,
@@ -124,8 +151,10 @@ private class ViewerCallbacks(
 @Composable
 private fun ViewerContentScreen(
     state: ViewerUiState,
+    pdfPage: Int,
     notices: Flow<ViewerNotice>,
     callbacks: ViewerCallbacks,
+    pdfHooks: PdfHooks,
     officeHooks: OfficeHooks,
 ) {
     val colors = CadenTheme.colors
@@ -142,6 +171,8 @@ private fun ViewerContentScreen(
     }
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var showThumbnails by rememberSaveable { mutableStateOf(false) }
+    var showJump by rememberSaveable { mutableStateOf(false) }
 
     val file = state.file
     val content = state.content
@@ -149,7 +180,10 @@ private fun ViewerContentScreen(
     val pagedDocument = content is ViewerContent.Pdf ||
         (content is ViewerContent.Office && content.format == OfficeFormat.DOCX)
     val barVisible = chromeVisible || !pagedDocument || state.search.open
+    // The PDF controls come and go with the top bar, and make way for the search bar.
+    val controlsVisible = content is ViewerContent.Pdf && barVisible && !state.search.open
     FullScreenEffect(fullScreen = !barVisible)
+    KeepScreenOnEffect(state.keepScreenOn)
     BackHandler(enabled = state.search.open, onBack = callbacks.onCloseSearch)
 
     val noOtherApp = stringResource(R.string.viewer_no_other_app)
@@ -162,14 +196,15 @@ private fun ViewerContentScreen(
             snackbarHostState.showReplacing(scope, noOtherApp)
         }
     }
+    val share: () -> Unit = {
+        if (file != null && !ViewerIntents.share(context, file.uri, file.shareMimeType, shareLabel)) {
+            snackbarHostState.showReplacing(scope, cantShare)
+        }
+    }
     val openWithAction = MessageAction(stringResource(R.string.viewer_open_with), R.drawable.ic_open_external, openWithAnotherApp)
     val menu = if (file != null && canHandOff) {
         listOf(
-            ViewerAction(shareLabel, R.drawable.ic_share) {
-                if (!ViewerIntents.share(context, file.uri, file.shareMimeType, shareLabel)) {
-                    snackbarHostState.showReplacing(scope, cantShare)
-                }
-            },
+            ViewerAction(shareLabel, R.drawable.ic_share, share),
             ViewerAction(stringResource(R.string.viewer_open_with), R.drawable.ic_open_external, openWithAnotherApp),
         ) + listOfNotNull(
             ViewerAction(
@@ -190,14 +225,40 @@ private fun ViewerContentScreen(
     ) {
         when (content) {
             ViewerContent.Loading -> DelayedSpinner(Modifier.align(Alignment.Center))
-            is ViewerContent.Pdf -> PdfPages(
-                loader = content.loader,
-                pageSizes = content.pageSizes,
-                initialPosition = callbacks.readingPosition,
-                chromeVisible = barVisible,
-                onTap = { chromeVisible = !chromeVisible },
-                onPageChanged = callbacks.onPageChanged,
-                onPositionChanged = callbacks.onPositionChanged,
+            is ViewerContent.Pdf -> {
+                val search = state.search
+                val look = remember(state.darkPage, search.open, search.pdfMatches, search.current) {
+                    PdfLook(
+                        darkPage = state.darkPage,
+                        matches = search.pdfMatches.takeIf { search.open },
+                        currentMatch = search.current,
+                    )
+                }
+                if (state.horizontal) {
+                    PdfPager(
+                        loader = content.loader,
+                        pageSizes = content.pageSizes,
+                        hooks = pdfHooks,
+                        look = look,
+                        chromeVisible = barVisible,
+                        onTap = { chromeVisible = !chromeVisible },
+                    )
+                } else {
+                    PdfPages(
+                        loader = content.loader,
+                        pageSizes = content.pageSizes,
+                        hooks = pdfHooks,
+                        look = look,
+                        chromeVisible = barVisible,
+                        bottomControls = PdfControlsHeight,
+                        onTap = { chromeVisible = !chromeVisible },
+                    )
+                }
+            }
+            is ViewerContent.PdfPassword -> PdfPasswordPrompt(
+                wrong = content.wrong,
+                checking = content.checking,
+                onSubmit = callbacks.onSubmitPassword,
             )
             // A new generation is a fresh WebView (the old renderer was killed while in the background).
             is ViewerContent.Office -> key(content.generation) {
@@ -265,17 +326,76 @@ private fun ViewerContentScreen(
             }
         }
 
+        if (content is ViewerContent.Pdf) {
+            AnimatedVisibility(
+                visible = controlsVisible,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) +
+                    slideInVertically(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
+                exit = fadeOut(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) +
+                    slideOutVertically(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
+            ) {
+                PdfControls(
+                    currentPage = pdfPage,
+                    pageCount = content.pageSizes.size,
+                    darkPage = state.darkPage,
+                    onSeek = callbacks.onJumpToPage,
+                    onThumbnails = { showThumbnails = true },
+                    onToggleDark = callbacks.onToggleDark,
+                    onJumpToPage = { showJump = true },
+                    onShare = share.takeIf { canHandOff },
+                )
+            }
+        }
+
         CadenSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(viewerInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .then(if (controlsVisible) Modifier.padding(bottom = PdfControlsHeight) else Modifier)
                 .padding(horizontal = CadenDimens.ScreenHorizontal, vertical = CadenDimens.SectionGap),
         )
     }
 
     if (showInfo && file != null) {
         FileInfoSheet(file = file, extra = contentDetail(content), onDismiss = { showInfo = false })
+    }
+    if (content is ViewerContent.Pdf) {
+        if (showThumbnails) {
+            ThumbnailsSheet(
+                loader = content.loader,
+                pageSizes = content.pageSizes,
+                currentPage = pdfPage,
+                darkPage = state.darkPage,
+                onPick = { page ->
+                    showThumbnails = false
+                    callbacks.onJumpToPage(page)
+                },
+                onDismiss = { showThumbnails = false },
+            )
+        }
+        if (showJump) {
+            JumpToPageDialog(
+                currentPage = pdfPage,
+                pageCount = content.pageSizes.size,
+                onJump = { page ->
+                    showJump = false
+                    callbacks.onJumpToPage(page)
+                },
+                onDismiss = { showJump = false },
+            )
+        }
+    }
+}
+
+/** Keeps the screen on while a file is open, when that setting is on. */
+@Composable
+private fun KeepScreenOnEffect(keepOn: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, keepOn) {
+        view.keepScreenOn = keepOn
+        onDispose { view.keepScreenOn = false }
     }
 }
 

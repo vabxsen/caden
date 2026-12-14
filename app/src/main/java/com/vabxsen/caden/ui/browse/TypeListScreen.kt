@@ -3,6 +3,8 @@ package com.vabxsen.caden.ui.browse
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -21,14 +23,14 @@ import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.ui.components.CadenButton
 import com.vabxsen.caden.ui.components.CadenIconButton
-import com.vabxsen.caden.ui.components.CadenScreen
+import com.vabxsen.caden.ui.components.CadenListScreen
 import com.vabxsen.caden.ui.components.EmptyLine
 import com.vabxsen.caden.ui.components.ScreenHeader
 import com.vabxsen.caden.ui.components.markerColor
 import com.vabxsen.caden.ui.components.tileLabelRes
 import com.vabxsen.caden.ui.components.typeListEmptyRes
 import com.vabxsen.caden.ui.library.FileActionsSheet
-import com.vabxsen.caden.ui.library.LibraryFileList
+import com.vabxsen.caden.ui.library.LibraryFileRow
 import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.library.LibrarySort
 import com.vabxsen.caden.ui.theme.CadenDimens
@@ -47,32 +49,39 @@ fun TypeListScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val kind = state.kind
     var selected by remember { mutableStateOf<LibraryFileUi?>(null) }
-    CadenScreen {
-        ScreenHeader(
-            title = stringResource(kind.tileLabelRes),
-            onBack = onBack,
-            dotColor = kind.markerColor(),
-            actions = {
-                if (state.files.size > 1) SortMenu(state.sort, viewModel::setSort)
-            },
-        )
-        Spacer(Modifier.height(CadenDimens.SectionGap))
-        when {
-            !state.loaded -> Unit
-            state.files.isEmpty() -> EmptyLine(stringResource(kind.typeListEmptyRes))
-            else -> LibraryFileList(
-                files = state.files,
+    // Lazy: with granted folders a type list can run to thousands of files.
+    CadenListScreen {
+        item(key = "header", contentType = "header") {
+            ScreenHeader(
+                title = stringResource(kind.tileLabelRes),
+                onBack = onBack,
+                dotColor = kind.markerColor(),
+                actions = {
+                    if (state.files.size > 1) SortMenu(state.sort, viewModel::setSort)
+                },
+            )
+            Spacer(Modifier.height(CadenDimens.SectionGap))
+        }
+        if (state.loaded && state.files.isEmpty()) {
+            item(key = "empty", contentType = "empty") { EmptyLine(stringResource(kind.typeListEmptyRes)) }
+        }
+        items(state.files, key = { it.uri }, contentType = { "file" }) { file ->
+            LibraryFileRow(
+                file = file,
                 onOpen = onOpen,
                 onLongPress = { selected = it },
                 withSize = true,
+                modifier = Modifier.padding(bottom = CadenDimens.RowGap),
             )
         }
-        Spacer(Modifier.height(CadenDimens.SectionGap))
-        CadenButton(
-            text = stringResource(R.string.type_list_find_more),
-            icon = R.drawable.ic_search,
-            onClick = { onFindMore(kind) },
-        )
+        item(key = "find-more", contentType = "button") {
+            Spacer(Modifier.height(CadenDimens.SectionGap))
+            CadenButton(
+                text = stringResource(R.string.type_list_find_more),
+                icon = R.drawable.ic_search,
+                onClick = { onFindMore(kind) },
+            )
+        }
     }
     selected?.let { file ->
         FileActionsSheet(

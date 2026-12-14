@@ -238,8 +238,10 @@ class FileRepository @Inject constructor(
         }
     }
 
+    /** True if Caden kept access to [uri] itself, or to a folder (granted in Browse) that [uri] was opened from. */
     suspend fun hasPersistedAccess(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+        val tree = FolderUris.treeOf(uri)
+        resolver.persistedUriPermissions.any { it.isReadPermission && (it.uri == uri || (tree != null && it.uri == tree)) }
     }
 
     suspend fun releaseReadAccess(uri: Uri) = withContext(Dispatchers.IO) {

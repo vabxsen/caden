@@ -5,10 +5,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.vabxsen.caden.data.files.FileKind
+import com.vabxsen.caden.data.library.FolderRepository
 import com.vabxsen.caden.data.library.LibraryRepository
 import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.library.LibraryListViewModel
 import com.vabxsen.caden.ui.library.LibrarySort
+import com.vabxsen.caden.ui.library.notIn
 import com.vabxsen.caden.ui.library.toUi
 import com.vabxsen.caden.ui.navigation.TypeListRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,12 +29,13 @@ data class TypeListUiState(
 )
 
 /**
- * Every file of one type that Caden knows. Phase 3: files from Recents and Starred; Phase 5 adds files
- * in folders granted in Browse.
+ * Every file of one type that Caden knows: files from Recents and Starred, and files in folders granted in
+ * Browse (from the folder index, which is refreshed when the list opens).
  */
 @HiltViewModel
 class TypeListViewModel @Inject constructor(
     library: LibraryRepository,
+    folders: FolderRepository,
     private val savedState: SavedStateHandle,
 ) : LibraryListViewModel(library) {
 
@@ -40,10 +43,18 @@ class TypeListViewModel @Inject constructor(
 
     private val sort = savedState.getStateFlow(KEY_SORT, LibrarySort.RECENT.name)
 
+    init {
+        folders.refreshIndex()
+    }
+
     val uiState: StateFlow<TypeListUiState> =
-        combine(library.byType(kind), sort) { files, sortName ->
+        combine(library.byType(kind), folders.index, sort) { known, index, sortName ->
             val order = LibrarySort.entries.firstOrNull { it.name == sortName } ?: LibrarySort.RECENT
-            TypeListUiState(kind, files.map { it.toUi() }.sortedWith(order.comparator), order, loaded = true)
+            // Files Caden has opened keep their library entry (star, progress); the rest come from the folders.
+            val fromLibrary = known.map { it.toUi() }
+            val fromFolders = index.files.filter { it.kind == kind }.notIn(fromLibrary).map { it.toUi() }
+            val files = (fromLibrary + fromFolders).sortedWith(order.comparator)
+            TypeListUiState(kind, files, order, loaded = true)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TypeListUiState(kind))
 
     fun setSort(order: LibrarySort) {
