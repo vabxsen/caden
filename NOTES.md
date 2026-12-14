@@ -8,9 +8,11 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   WhatsApp, on the phone) still needs the user's test.
 - **Phase 3 (Library): built** and committed. Unit tests (19 type detection, 12 inbox rules) and the Room
   DAO tests (`connectedDebugAndroidTest`: 10, needs a phone or emulator) pass.
-- **Phase 4 (Word, Excel, CSV and text): built.** `assembleDebug`, `assembleRelease`, `lint` and the unit
-  tests (54, adding text decoding, text search and page messages) pass. Lint: 0 errors; the only warnings
-  are the intentional Kotlin pin below. Checked on the emulator in airplane mode.
+- **Phase 4 (Word, Excel, CSV and text): built** and committed. `assembleDebug`, `assembleRelease`, `lint`
+  and the unit tests (54, adding text decoding, text search and page messages) pass. Lint: 0 errors; the only
+  warnings are the intentional Kotlin pin below. Checked on the emulator in airplane mode.
+- **Default viewer in Settings (added at the user's request, Dec 14, 2026): built.** Not in the spec's Settings
+  list; see "Default viewer" below. 60 unit tests pass.
 - **Spec change (Dec 13, 2026)**: at the user's request the spec gained 10 features (see "Added features" in
   `CADEN_SPEC.md`) and three phases: 6 More formats, 7 Reading extras, 8 Mark-up. Polish and release is now
   Phase 9. Phase 7 starts with a decision for the user (PDF library or built-in APIs only).
@@ -203,6 +205,32 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Theme additions**: paper colours for the sheet grid (`paper`, `paperHeader`, `paperGrid`, `onPaper`), search
   highlight colours derived from the accent, `documentText`/`documentMono` type for text files, and the new
   sizes in `Dimens.kt`.
+
+## Default viewer (Settings)
+- **Android has no API for an app to make itself the default** for a file type (RoleManager covers browser,
+  phone, SMS, home and assistant only, and "Default apps" in system settings has no document entry). The only
+  way is Android's own "Open with" box, where the user picks an app and "Always". So Settings shows, per type
+  (PDF, Word, Excel, CSV, text), which app opens it now ("Caden", "Asks every time" or the other app's name),
+  and "Make Caden the default" brings up that box for each type still asking, one after another.
+- **Bringing up the box needs a real file**, so Caden writes a tiny sample of the type to
+  `cacheDir/default-viewer/` (a one-page PDF drawn with `PdfDocument`, a minimal .docx/.xlsx zip, a line of text
+  or CSV saying it is a setup sample) and opens it through the existing FileProvider (new `default-viewer` path).
+  When Caden is picked, `ViewerActivity` sees the sample URI and closes at once, so nothing shows and nothing
+  reaches Recents. If the user picks another app, it shows the short note.
+- **Which type is asked about**: the MIME type this phone's `MimeTypeMap` gives the extension, as long as Caden
+  supports it (CSV is `text/csv` on most phones). "Always" is remembered per MIME type, so files another app
+  labels `text/comma-separated-values` or `application/octet-stream` may still ask.
+- **Seeing other apps** needs a `<queries>` entry for VIEW of each of Caden's MIME types (Android 11 package
+  visibility). It is not a permission and does not list all installed apps.
+- **Another app already the default**: only that app's "App info", "Open by default", "Clear default
+  preferences" can undo it. The row opens a sheet that says so and links there; when the user comes back with
+  it cleared, the box comes up straight away.
+- **"Open with" stuck on another app** (seen on the Android 17 emulator): once the box remembers an app picked
+  "Just once" (say Drive), it opens as "Open with Drive" with "Always" for Drive only; Caden from the list below
+  opens just once, and Android kept offering Drive first (its remembered picks pile up and the oldest wins).
+  Caden spots this (it was picked, but nothing changed), shows the box once more, and if it is still stuck
+  explains the way out: give that app "Always" once, then clear it in its settings, which also clears what
+  Android remembered. Clearing is not offered in App info until the app has an "Always" choice.
 
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no

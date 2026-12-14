@@ -102,6 +102,9 @@ object CadenMotion {
 
     /** Searching inside a file waits this long after the last keystroke. */
     const val SEARCH_DEBOUNCE_MS = 250L
+
+    /** Settings, "Make Caden the default": pause between one "Open with" box and the next. */
+    const val NEXT_STEP_PAUSE_MS = 400L
     const val PRESSED_SCALE = 0.97f
 
     /** Material "standard" easing curve. */

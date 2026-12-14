@@ -119,8 +119,9 @@ fun FileActionsSheet(
     }
 }
 
+/** One full-width action in a bottom sheet: icon and label. */
 @Composable
-private fun SheetAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+internal fun SheetAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
     val colors = CadenTheme.colors
     Row(
         modifier = Modifier

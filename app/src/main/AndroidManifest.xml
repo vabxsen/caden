@@ -11,6 +11,49 @@
         android:name="android.permission.INTERNET"
         tools:node="remove" />
 
+    <!--
+        Lets Settings see which app opens each of Caden's file types, to show the default viewer. Only VIEW for
+        these types; Caden never asks for the list of all installed apps.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:mimeType="application/pdf"
+                android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:mimeType="text/csv"
+                android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:mimeType="text/comma-separated-values"
+                android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:mimeType="text/plain"
+                android:scheme="content" />
+        </intent>
+    </queries>
+
     <application
         android:name=".CadenApplication"
         android:allowBackup="false"

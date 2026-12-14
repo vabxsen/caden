@@ -55,6 +55,22 @@
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
     <string name="settings_coming">Reading and file settings come in Phase 5</string>
+    <string name="settings_default_viewer">Default viewer</string>
+    <string name="default_kind_pdf">PDF files</string>
+    <string name="default_kind_docx">Word files</string>
+    <string name="default_kind_xlsx">Excel files</string>
+    <string name="default_kind_csv">CSV files</string>
+    <string name="default_kind_txt">Text files</string>
+    <string name="default_status_ask">Asks every time</string>
+    <string name="default_make">Make Caden the default</string>
+    <string name="default_help">Android shows its Open with box for each type. Choose Caden, then Always.</string>
+    <string name="default_all_set">Caden opens all of these when you open a file from another app.</string>
+    <string name="default_other_body">%1$s opens these now. Only %1$s can give this up: in its settings, tap Open by default and clear its default preferences. Then come back here.</string>
+    <string name="default_stuck_body">Android keeps offering %1$s first and only lets you choose Always for %1$s. To reset that, choose %1$s and Always once. Caden then shows you how to clear it, and Android will offer Caden.</string>
+    <string name="default_stuck_body_unknown">Android keeps offering another app first and only lets you choose Always for that app. To reset that, choose it and Always once. Caden then shows you how to clear it, and Android will offer Caden.</string>
+    <string name="default_try_again">Show Open with again</string>
+    <string name="default_open_app_settings">Open %1$s settings</string>
+    <string name="default_sample_text">This is a sample file from Caden\'s default viewer setup. You can close it.</string>
 
     <!-- Picker -->
     <string name="picker_missing">No file picker found on this device</string>

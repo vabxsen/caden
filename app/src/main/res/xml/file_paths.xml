@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the inbox is shared through Caden's FileProvider. -->
+<!--
+    Caden's FileProvider serves the inbox copies and the tiny sample files that "Make Caden the default"
+    opens to bring up Android's "Open with" box. Nothing else.
+-->
 <paths>
     <cache-path
         name="inbox"
         path="inbox/" />
+    <cache-path
+        name="default-viewer"
+        path="default-viewer/" />
 </paths>
