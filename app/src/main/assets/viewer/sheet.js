@@ -1,0 +1,633 @@
+/*
+ * Spreadsheet viewer (.xlsx and .csv): reads the file with SheetJS and shows one sheet at a time as a
+ * light "paper" table with sticky column letters and row numbers.
+ *
+ * Big sheets stay light: rows are rendered in chunks (the first ~2,000 rows, then more near the end),
+ * and at most MAX_CHUNKS chunks are in the page at once. Chunks scrolled far above are swapped for a
+ * spacer of the same height, and rendered again on the way back up.
+ */
+'use strict';
+
+(async function () {
+  const C = window.Caden;
+  const config = C.config;
+  const strings = config.strings || {};
+  const root = document.getElementById('sheet');
+
+  /** Colours and column widths are read for files up to this size; bigger files skip them to save memory. */
+  const STYLE_LIMIT = 15 * 1024 * 1024;
+  /** Columns past this are not shown. */
+  const MAX_COLS = 1024;
+  /** Cells per chunk; rows per chunk follow from the column count (1,000 rows for a 20-column sheet). */
+  const CELLS_PER_CHUNK = 20000;
+  const MIN_CHUNK_ROWS = 20;
+  const MAX_CHUNK_ROWS = 1000;
+  const INITIAL_CHUNKS = 2;
+  const MAX_CHUNKS = 6;
+  const DEFAULT_COL_PX = 64;
+  const DEFAULT_ROW_PX = 20;
+  const MIN_ROW_PX = 18;
+  const MAX_MATCHES = 10000;
+  /** Text runs on over at most this many empty cells to its right. */
+  const MAX_OVERFLOW_CELLS = 8;
+  /** Cell keys: row * KEY + column (Excel has at most 16,384 columns). */
+  const KEY = 16384;
+  const NUMERIC = /^[-+]?[$€£¥]?\s?\d[\d,. ]*%?$/;
+  const csv = config.format === 'csv';
+
+  const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+
+  // Everything the code below uses is declared before the first await, so it is ready when the file arrives.
+  let sheets = [];
+  let active = -1;
+  let view = null;
+  let frame = 0;
+  const search = { matches: [], index: -1, capped: false, sets: [] };
+
+  try {
+    const bytes = await C.fetchDocument();
+    sheets = visibleSheets(read(bytes));
+  } catch (e) {
+    C.fail(e, 'corrupt');
+    return;
+  }
+  if (!sheets.length) {
+    C.fail(new C.Error('corrupt'));
+    return;
+  }
+  const first = Math.min(Math.max(0, config.sheet | 0), sheets.length - 1);
+  show(first);
+  C.post({ type: 'loaded', sheets: sheets.map(function (s) { return s.name; }), active: first });
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  if (window.visualViewport) window.visualViewport.addEventListener('scroll', onScroll);
+  window.addEventListener('resize', onScroll);
+
+  /** Kotlin calls these (sheet tabs and search). */
+  window.Caden.showSheet = function (index) {
+    if (index === active || !sheets[index]) return;
+    show(index);
+  };
+  window.Caden.search = runSearch;
+  window.Caden.searchStep = function (forward) {
+    const total = search.matches.length;
+    if (!total) return;
+    goTo((search.index + (forward ? 1 : -1) + total) % total);
+  };
+
+  function read(bytes) {
+    if (csv) {
+      // Decoded here so accents come out right; raw keeps values exactly as written (leading zeros, dates).
+      return XLSX.read(csvText(C.decodeText(bytes)), { type: 'string', raw: true, dense: true });
+    }
+    if (C.isCfb(bytes) && C.hasEncryptedPackage(bytes)) throw new C.Error('password');
+    if (!C.isZip(bytes) && !C.isCfb(bytes)) throw new C.Error('corrupt');
+    try {
+      return XLSX.read(bytes, {
+        type: 'array',
+        dense: true,
+        cellDates: true,
+        cellStyles: bytes.length <= STYLE_LIMIT,
+        cellFormula: false,
+        cellHTML: false,
+        bookVBA: false,
+      });
+    } catch (e) {
+      const message = String((e && e.message) || e);
+      throw new C.Error(/password/i.test(message) ? 'password' : 'corrupt');
+    }
+  }
+
+  /**
+   * SheetJS guesses the format from the first characters, so a CSV that starts like XML ("<") or like
+   * another format ("ID", "TABLE") is given its separator on a "sep=" line, which makes it read as CSV.
+   */
+  function csvText(text) {
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    if (!/^\s*<|^ID|^TABLE/.test(text)) return text;
+    const end = text.search(/[\r\n]/);
+    const firstLine = end < 0 ? text : text.slice(0, end);
+    let best = ',';
+    let bestCount = 0;
+    [',', ';', '\t', '|'].forEach(function (sep) {
+      let count = 0;
+      let quoted = false;
+      for (let i = 0; i < firstLine.length; i++) {
+        const ch = firstLine.charAt(i);
+        if (ch === '"') quoted = !quoted;
+        else if (!quoted && ch === sep) count++;
+      }
+      if (count > bestCount) { best = sep; bestCount = count; }
+    });
+    return 'sep=' + best + '\n' + text;
+  }
+
+  /** The tabs Excel would show: hidden sheets are left out. */
+  function visibleSheets(workbook) {
+    const info = (workbook.Workbook && workbook.Workbook.Sheets) || [];
+    const all = workbook.SheetNames.map(function (name, i) {
+      return { name: name, ws: workbook.Sheets[name] || {}, hidden: !!(info[i] && info[i].Hidden), model: null, place: null };
+    });
+    const shown = all.filter(function (s) { return !s.hidden; });
+    return shown.length ? shown : all;
+  }
+
+  function hasValue(cell) {
+    return !!cell && cell.t !== 'z' && cell.v != null && cell.v !== '';
+  }
+
+  function fillOf(cell) {
+    const s = cell && cell.s;
+    if (!s || s.patternType !== 'solid' || !s.fgColor) return '';
+    const rgb = s.fgColor.rgb;
+    return typeof rgb === 'string' && /^[0-9A-Fa-f]{6}$/.test(rgb) ? rgb : '';
+  }
+
+  function cellText(cell) {
+    if (!cell || cell.t === 'z') return '';
+    if (cell.w != null) return String(cell.w);
+    if (cell.v == null) return '';
+    try {
+      return XLSX.utils.format_cell(cell);
+    } catch (e) {
+      return String(cell.v);
+    }
+  }
+
+  function escapeHtml(text) {
+    return text.replace(/[&<>"]/g, function (ch) { return ESCAPES[ch]; });
+  }
+
+  /**
+   * What to draw for a sheet: the rows and columns in use (hidden ones left out), their sizes, merged
+   * cells in row/column positions, and how rows split into chunks. Worked out once per sheet.
+   */
+  function model(sheet) {
+    if (sheet.model) return sheet.model;
+    const ws = sheet.ws;
+    const data = ws['!data'] || [];
+    const rowInfo = ws['!rows'] || [];
+    const colInfo = ws['!cols'] || [];
+    const merges = ws['!merges'] || [];
+
+    let maxR = -1;
+    let maxC = -1;
+    // Text in a row's last cell runs on to the right, so the grid keeps a few empty columns for it.
+    let runOnC = -1;
+    for (let r = 0; r < data.length; r++) {
+      const row = data[r];
+      if (!row) continue;
+      for (let c = row.length - 1; c >= 0; c--) {
+        const cell = row[c];
+        if (hasValue(cell) || fillOf(cell)) {
+          if (c > maxC) maxC = c;
+          maxR = r;
+          if (cell.t === 's' && hasValue(cell)) {
+            const width = colInfo[c] && colInfo[c].wpx > 0 ? colInfo[c].wpx : DEFAULT_COL_PX;
+            const spill = Math.ceil((String(cell.v).length * 7 + 8 - width) / DEFAULT_COL_PX);
+            if (spill > 0) runOnC = Math.max(runOnC, c + Math.min(spill, MAX_OVERFLOW_CELLS));
+          }
+          break;
+        }
+      }
+    }
+    if (maxR >= 0) maxC = Math.max(maxC, runOnC);
+    merges.forEach(function (m) {
+      if (m.e.r > maxR) maxR = m.e.r;
+      if (m.e.c > maxC) maxC = m.e.c;
+    });
+    maxC = Math.min(maxC, MAX_COLS - 1);
+
+    const cols = [];
+    const colPos = new Int32Array(maxC + 2).fill(-1);
+    for (let c = 0; c <= maxC; c++) {
+      if (colInfo[c] && colInfo[c].hidden) continue;
+      colPos[c] = cols.length;
+      cols.push(c);
+    }
+    const rows = [];
+    const rowPos = new Int32Array(maxR + 2).fill(-1);
+    for (let r = 0; r <= maxR; r++) {
+      if (rowInfo[r] && rowInfo[r].hidden) continue;
+      rowPos[r] = rows.length;
+      rows.push(r);
+    }
+
+    const widths = cols.map(function (c) {
+      const info = colInfo[c];
+      return info && info.wpx > 0 ? Math.round(info.wpx) : DEFAULT_COL_PX;
+    });
+    // CSV files have no stored widths: size columns to their text (from the first rows).
+    if (csv) {
+      for (let i = 0; i < cols.length; i++) {
+        let longest = 0;
+        for (let p = 0; p < Math.min(rows.length, 500); p++) {
+          const row = data[rows[p]];
+          const cell = row && row[cols[i]];
+          if (cell) longest = Math.max(longest, cellText(cell).length);
+        }
+        widths[i] = Math.min(400, Math.max(48, Math.round(longest * 7.5 + 12)));
+      }
+    }
+    const heights = rows.map(function (r) {
+      const info = rowInfo[r];
+      return info && info.hpx > 0 ? Math.max(MIN_ROW_PX, Math.round(info.hpx)) : DEFAULT_ROW_PX;
+    });
+
+    // Merged ranges in row and column positions (hidden rows and columns don't count).
+    const placed = [];
+    merges.forEach(function (m) {
+      let r0 = -1;
+      let r1 = -1;
+      for (let r = m.s.r; r <= Math.min(m.e.r, maxR); r++) {
+        if (rowPos[r] >= 0) { if (r0 < 0) r0 = rowPos[r]; r1 = rowPos[r]; }
+      }
+      let c0 = -1;
+      let c1 = -1;
+      for (let c = m.s.c; c <= Math.min(m.e.c, maxC); c++) {
+        if (colPos[c] >= 0) { if (c0 < 0) c0 = colPos[c]; c1 = colPos[c]; }
+      }
+      if (r0 < 0 || c0 < 0 || (r0 === r1 && c0 === c1)) return;
+      placed.push({ r0: r0, r1: r1, c0: c0, c1: c1, anchorR: m.s.r, anchorC: m.s.c });
+    });
+
+    const perChunk = Math.min(MAX_CHUNK_ROWS, Math.max(MIN_CHUNK_ROWS, Math.floor(CELLS_PER_CHUNK / Math.max(1, cols.length))));
+    const chunkCount = Math.ceil(rows.length / perChunk);
+    const estimates = new Float64Array(chunkCount);
+    for (let p = 0; p < rows.length; p++) estimates[Math.floor(p / perChunk)] += heights[p];
+
+    sheet.model = {
+      data: data,
+      rows: rows,
+      cols: cols,
+      rowPos: rowPos,
+      widths: widths,
+      heights: heights,
+      merges: placed,
+      perChunk: perChunk,
+      chunkCount: chunkCount,
+      estimates: estimates,
+      measured: new Array(chunkCount),
+      maxR: maxR,
+    };
+    return sheet.model;
+  }
+
+  function chunkHeight(m, k) {
+    return m.measured[k] != null ? m.measured[k] : m.estimates[k];
+  }
+
+  /** Shows sheet [index]: back where it was left, or at the top. */
+  function show(index) {
+    if (active >= 0 && view) sheets[active].place = currentPlace();
+    active = index;
+    const sheet = sheets[index];
+    const m = model(sheet);
+    root.textContent = '';
+    view = null;
+    window.scrollTo(0, 0);
+
+    if (!m.rows.length || !m.cols.length) {
+      const message = document.createElement('p');
+      message.className = 'message';
+      message.textContent = strings.emptySheet || '';
+      root.appendChild(message);
+      return;
+    }
+
+    const headerWidth = Math.max(32, String(m.maxR + 1).length * 8 + 14);
+    let total = headerWidth;
+    let html = '<colgroup><col style="width:' + headerWidth + 'px">';
+    for (let i = 0; i < m.cols.length; i++) {
+      html += '<col style="width:' + m.widths[i] + 'px">';
+      total += m.widths[i];
+    }
+    html += '</colgroup><thead><tr><th class="corner"></th>';
+    for (let i = 0; i < m.cols.length; i++) html += '<th>' + XLSX.utils.encode_col(m.cols[i]) + '</th>';
+    html += '</tr></thead><tbody class="spacer"><tr><td colspan="' + (m.cols.length + 1) + '"></td></tr></tbody>';
+
+    const table = document.createElement('table');
+    table.className = 'grid';
+    table.style.width = total + 'px';
+    table.innerHTML = html;
+    root.appendChild(table);
+
+    view = {
+      sheet: sheet,
+      m: m,
+      table: table,
+      head: table.tHead,
+      spacerCell: table.tBodies[0].rows[0].cells[0],
+      spacer: 0,
+      first: 0,
+      last: -1,
+    };
+    const place = sheet.place;
+    if (place && place.row > 0) {
+      scrollToRow(place.row, place.x);
+    } else {
+      for (let k = 0; k < Math.min(INITIAL_CHUNKS, m.chunkCount); k++) append();
+    }
+  }
+
+  /** The HTML for chunk [k]: its rows, with merges, fills and search highlights. */
+  function chunkHtml(m, k) {
+    const start = k * m.perChunk;
+    const end = Math.min(m.rows.length, start + m.perChunk);
+    const ncols = m.cols.length;
+    const matchSet = search.sets[active];
+    const current = search.matches[search.index];
+
+    // Merged cells in this chunk: the first cell of each merge spans it; the rest are skipped. A merge
+    // that crosses a chunk boundary is drawn in each chunk, with its value in the first part.
+    const cover = new Map();
+    for (let i = 0; i < m.merges.length; i++) {
+      const g = m.merges[i];
+      if (g.r1 < start || g.r0 >= end) continue;
+      const top = Math.max(g.r0, start);
+      const bottom = Math.min(g.r1, end - 1);
+      for (let rp = top; rp <= bottom; rp++) {
+        for (let cp = g.c0; cp <= g.c1; cp++) cover.set(rp * KEY + cp, null);
+      }
+      cover.set(top * KEY + g.c0, {
+        rowspan: bottom - top + 1,
+        colspan: g.c1 - g.c0 + 1,
+        anchorR: g.anchorR,
+        anchorC: g.anchorC,
+        first: top === g.r0,
+      });
+    }
+
+    let html = '';
+    for (let p = start; p < end; p++) {
+      const r = m.rows[p];
+      const row = m.data[r];
+      html += '<tr data-r="' + r + '" style="height:' + m.heights[p] + 'px"><th>' + (r + 1) + '</th>';
+      for (let cp = 0; cp < ncols; cp++) {
+        const key = p * KEY + cp;
+        let span = '';
+        let cell;
+        let r0 = r;
+        let c0 = m.cols[cp];
+        if (cover.has(key)) {
+          const merge = cover.get(key);
+          if (!merge) continue;
+          span = (merge.rowspan > 1 ? ' rowspan="' + merge.rowspan + '"' : '') +
+            (merge.colspan > 1 ? ' colspan="' + merge.colspan + '"' : '');
+          if (merge.first) {
+            r0 = merge.anchorR;
+            c0 = merge.anchorC;
+            const anchorRow = m.data[r0];
+            cell = anchorRow && anchorRow[c0];
+          } else {
+            html += '<td' + span + '></td>';
+            continue;
+          }
+        } else {
+          cell = row && row[c0];
+        }
+        if (!cell) {
+          html += '<td' + span + '></td>';
+          continue;
+        }
+        const text = cellText(cell);
+        let cls = '';
+        switch (cell.t) {
+          case 'n': case 'd': cls = 'r'; break;
+          case 'b': case 'e': cls = 'c'; break;
+          default: if (csv && NUMERIC.test(text)) cls = 'r';
+        }
+        // Text runs on into empty cells to its right, as in Excel, up to the next filled cell.
+        let runOn = 0;
+        if (!cls && text && !span) {
+          for (let n = cp + 1; n < ncols && n - cp <= MAX_OVERFLOW_CELLS; n++) {
+            if (cover.has(p * KEY + n) || hasValue(row && row[m.cols[n]])) break;
+            runOn += m.widths[n];
+          }
+          if (runOn > 0) cls = 'ov';
+        }
+        if (matchSet && matchSet.has(r0 * KEY + c0)) {
+          cls += ' hit';
+          if (current && current.s === active && current.r === r0 && current.c === c0) cls += ' cur';
+        }
+        const fill = fillOf(cell);
+        html += '<td id="c' + r0 + '_' + c0 + '"' + span +
+          (cls ? ' class="' + cls.trim() + '"' : '') +
+          (fill ? ' style="background-color:#' + fill + '"' : '') + '>' +
+          (runOn > 0 ? '<div style="width:' + (m.widths[cp] + runOn - 8) + 'px">' + escapeHtml(text) + '</div>' : escapeHtml(text)) +
+          '</td>';
+      }
+      html += '</tr>';
+    }
+    return html;
+  }
+
+  function renderChunk(k) {
+    const body = document.createElement('tbody');
+    body.innerHTML = chunkHtml(view.m, k);
+    return body;
+  }
+
+  function setSpacer(height) {
+    view.spacer = height;
+    view.spacerCell.style.height = height + 'px';
+  }
+
+  function chunkBodies() {
+    return Array.prototype.slice.call(view.table.tBodies, 1);
+  }
+
+  function append() {
+    view.table.appendChild(renderChunk(view.last + 1));
+    view.last++;
+    if (view.last - view.first + 1 > MAX_CHUNKS) dropFirst();
+  }
+
+  /** Swaps the top chunk for spacer of the same height, so nothing on screen moves. */
+  function dropFirst() {
+    const body = chunkBodies()[0];
+    const height = body.getBoundingClientRect().height;
+    view.m.measured[view.first] = height;
+    body.remove();
+    setSpacer(view.spacer + height);
+    view.first++;
+  }
+
+  /** Renders the chunk above the first one again, keeping what's on screen in place. */
+  function prepend() {
+    const m = view.m;
+    const k = view.first - 1;
+    const body = renderChunk(k);
+    view.table.tBodies[0].after(body);
+    const height = body.getBoundingClientRect().height;
+    const oldSpacer = view.spacer;
+    const newSpacer = k === 0 ? 0 : Math.max(0, oldSpacer - chunkHeight(m, k));
+    setSpacer(newSpacer);
+    m.measured[k] = height;
+    view.first = k;
+    const moved = newSpacer + height - oldSpacer;
+    if (Math.abs(moved) > 0.5) window.scrollBy(0, moved);
+    if (view.last - view.first + 1 > MAX_CHUNKS) {
+      const bodies = chunkBodies();
+      bodies[bodies.length - 1].remove();
+      view.last--;
+    }
+  }
+
+  /** Re-renders around chunk [k] (a jump far down or up), with the spacer standing in for the rows above. */
+  function rebuild(k) {
+    const m = view.m;
+    chunkBodies().forEach(function (body) { body.remove(); });
+    const first = Math.max(0, k - 1);
+    const last = Math.min(m.chunkCount - 1, first + 2);
+    let spacer = 0;
+    for (let j = 0; j < first; j++) spacer += chunkHeight(m, j);
+    setSpacer(spacer);
+    for (let j = first; j <= last; j++) view.table.appendChild(renderChunk(j));
+    view.first = first;
+    view.last = last;
+  }
+
+  function ensureRow(r) {
+    const p = view.m.rowPos[r];
+    if (p == null || p < 0) return false;
+    const k = Math.floor(p / view.m.perChunk);
+    if (k < view.first || k > view.last) rebuild(k);
+    return true;
+  }
+
+  function scrollToRow(r, x) {
+    if (!ensureRow(r)) return;
+    const tr = view.table.querySelector('tr[data-r="' + r + '"]');
+    if (!tr) return;
+    const y = tr.getBoundingClientRect().top + window.scrollY - view.head.getBoundingClientRect().height;
+    window.scrollTo(x || 0, Math.max(0, y));
+  }
+
+  /** The row at the top of the screen and the sideways scroll, to come back to this spot later. */
+  function currentPlace() {
+    if (!view) return null;
+    const below = view.head.getBoundingClientRect().height;
+    const bodies = chunkBodies();
+    for (let i = 0; i < bodies.length; i++) {
+      if (bodies[i].getBoundingClientRect().bottom <= below) continue;
+      const rows = bodies[i].rows;
+      for (let j = 0; j < rows.length; j++) {
+        if (rows[j].getBoundingClientRect().bottom > below) return { row: +rows[j].dataset.r, x: window.scrollX };
+      }
+    }
+    return { row: 0, x: window.scrollX };
+  }
+
+  function onScroll() {
+    if (frame) return;
+    frame = requestAnimationFrame(function () {
+      frame = 0;
+      fillScreen();
+    });
+  }
+
+  /** Keeps about two screens of rows rendered above and below what's showing. */
+  function fillScreen() {
+    if (!view) return;
+    const vv = window.visualViewport;
+    const height = Math.max(window.innerHeight, vv ? vv.height : 0);
+    for (let guard = 0; guard < 3; guard++) {
+      const bodies = chunkBodies();
+      if (!bodies.length) break;
+      const lastBottom = bodies[bodies.length - 1].getBoundingClientRect().bottom;
+      const firstTop = bodies[0].getBoundingClientRect().top;
+      if (view.last < view.m.chunkCount - 1 && lastBottom < height * 3) {
+        append();
+      } else if (view.first > 0 && firstTop > -height * 2) {
+        prepend();
+      } else {
+        break;
+      }
+    }
+  }
+
+  function cellElement(match) {
+    return document.getElementById('c' + match.r + '_' + match.c);
+  }
+
+  /** Finds [query] in every cell's shown text, across all sheets. */
+  function runSearch(query) {
+    document.querySelectorAll('td.hit').forEach(function (el) { el.classList.remove('hit', 'cur'); });
+    search.matches = [];
+    search.index = -1;
+    search.capped = false;
+    search.sets = sheets.map(function () { return null; });
+    if (!query) {
+      C.post({ type: 'search', current: -1, total: 0, capped: false });
+      return;
+    }
+    const needle = query.toLocaleLowerCase();
+    outer:
+    for (let s = 0; s < sheets.length; s++) {
+      const m = model(sheets[s]);
+      const set = new Set();
+      search.sets[s] = set;
+      for (let p = 0; p < m.rows.length; p++) {
+        const r = m.rows[p];
+        const row = m.data[r];
+        if (!row) continue;
+        for (let i = 0; i < m.cols.length; i++) {
+          const c = m.cols[i];
+          const cell = row[c];
+          if (!cell || cell.t === 'z') continue;
+          const text = cellText(cell);
+          if (!text || text.toLocaleLowerCase().indexOf(needle) < 0) continue;
+          if (search.matches.length >= MAX_MATCHES) {
+            search.capped = true;
+            break outer;
+          }
+          search.matches.push({ s: s, r: r, c: c });
+          set.add(r * KEY + c);
+        }
+      }
+    }
+    if (!search.matches.length) {
+      C.post({ type: 'search', current: -1, total: 0, capped: false });
+      return;
+    }
+    // Highlight matches already on screen, then start at the first one from here on.
+    const set = search.sets[active];
+    if (set && view) {
+      set.forEach(function (key) {
+        const el = document.getElementById('c' + Math.floor(key / KEY) + '_' + (key % KEY));
+        if (el) el.classList.add('hit');
+      });
+    }
+    const here = currentPlace();
+    const fromRow = here ? here.row : 0;
+    let start = search.matches.findIndex(function (m) { return m.s === active && m.r >= fromRow; });
+    if (start < 0) start = search.matches.findIndex(function (m) { return m.s > active; });
+    goTo(start < 0 ? 0 : start);
+  }
+
+  function goTo(index) {
+    const previous = search.matches[search.index];
+    if (previous) {
+      const el = cellElement(previous);
+      if (el) el.classList.remove('cur');
+    }
+    search.index = index;
+    const match = search.matches[index];
+    if (match.s !== active) {
+      show(match.s);
+      C.post({ type: 'sheet', index: match.s });
+    }
+    if (view && ensureRow(match.r)) {
+      let el = cellElement(match);
+      if (el) {
+        el.classList.add('hit', 'cur');
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        fillScreen();
+        el = cellElement(match);
+        if (el) el.classList.add('hit', 'cur');
+      }
+    }
+    C.post({ type: 'search', current: index, total: search.matches.length, capped: search.capped });
+  }
+})();

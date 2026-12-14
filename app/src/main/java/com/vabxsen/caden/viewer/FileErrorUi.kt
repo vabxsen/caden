@@ -6,17 +6,18 @@ import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.FileError
 import com.vabxsen.caden.data.files.FileKind
 
-/** Friendly message for each [FileError]. */
-@get:StringRes
-val FileError.messageRes: Int
-    get() = when (this) {
-        FileError.NotFound -> R.string.error_not_found
-        FileError.PermissionLost -> R.string.error_permission
-        FileError.Corrupt -> R.string.error_corrupt
-        FileError.PasswordProtected -> R.string.error_password
-        FileError.Unsupported -> R.string.error_unsupported
-        FileError.TooLarge -> R.string.error_too_large
-    }
+/** Friendly message for each [FileError]. [kind] picks the wording where it matters (PDF passwords). */
+@StringRes
+fun FileError.messageRes(kind: FileKind?): Int = when (this) {
+    FileError.NotFound -> R.string.error_not_found
+    FileError.PermissionLost -> R.string.error_permission
+    FileError.Corrupt -> R.string.error_corrupt
+    FileError.PasswordProtected -> if (kind == FileKind.PDF || kind == null) R.string.error_password else R.string.error_password_document
+    FileError.Unsupported -> R.string.error_unsupported
+    FileError.TooLarge -> R.string.error_too_large
+    FileError.DisplayFailed -> R.string.error_display
+    FileError.WebViewUnavailable -> R.string.error_webview
+}
 
 @get:DrawableRes
 val FileError.iconRes: Int
@@ -27,12 +28,25 @@ val FileError.iconRes: Int
         FileError.PermissionLost,
         FileError.Corrupt,
         FileError.TooLarge,
+        FileError.DisplayFailed,
+        FileError.WebViewUnavailable,
         -> R.drawable.ic_file_x
     }
 
 /** Errors where another app might still manage, so the screen offers "Open with another app". */
 val FileError.offersOtherApp: Boolean
-    get() = this == FileError.Corrupt || this == FileError.PasswordProtected || this == FileError.Unsupported
+    get() = when (this) {
+        FileError.Corrupt,
+        FileError.PasswordProtected,
+        FileError.Unsupported,
+        FileError.TooLarge,
+        FileError.DisplayFailed,
+        FileError.WebViewUnavailable,
+        -> true
+        FileError.NotFound,
+        FileError.PermissionLost,
+        -> false
+    }
 
 /** "PDF document", "Word document" and so on, for File info. */
 @get:StringRes

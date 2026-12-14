@@ -6,13 +6,15 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Phase 1 (Skeleton and look): built** and committed.
 - **Phase 2 (Opening files and basic PDF viewing): built** and committed. Its checkpoint (a 200-page PDF from
   WhatsApp, on the phone) still needs the user's test.
-- **Phase 3 (Library): built.** `assembleDebug`, `lint`, the unit tests (`testDebugUnitTest`: 19 type
-  detection, 12 inbox rules) and the Room DAO tests (`connectedDebugAndroidTest`: 10, needs a phone or
-  emulator) pass. Lint: 0 errors; the only warnings are the intentional Kotlin pin below.
+- **Phase 3 (Library): built** and committed. Unit tests (19 type detection, 12 inbox rules) and the Room
+  DAO tests (`connectedDebugAndroidTest`: 10, needs a phone or emulator) pass.
+- **Phase 4 (Word, Excel, CSV and text): built.** `assembleDebug`, `assembleRelease`, `lint` and the unit
+  tests (54, adding text decoding, text search and page messages) pass. Lint: 0 errors; the only warnings
+  are the intentional Kotlin pin below. Checked on the emulator in airplane mode.
 - **Spec change (Dec 13, 2026)**: at the user's request the spec gained 10 features (see "Added features" in
   `CADEN_SPEC.md`) and three phases: 6 More formats, 7 Reading extras, 8 Mark-up. Polish and release is now
   Phase 9. Phase 7 starts with a decision for the user (PDF library or built-in APIs only).
-- Next: Phase 4 (Word, Excel, CSV and text), once Phase 3 passes on the phone.
+- Next: Phase 5 (Settings, polish of the viewers, PDF search), once Phase 4 passes on the phone.
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -149,6 +151,59 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   access, so it uses `Android/media/org.telegram.messenger/...` on Android 11+ and `Telegram/...` before.
 - **Background failures** (a failed save, say) are logged to logcat only, never sent anywhere.
 
+## Phase 4 decisions
+- **Bundled JavaScript** (in `assets/viewer/`, licences in `assets/licenses/`). npm integrity was checked
+  for the first two; SheetJS CE is not on npm, so it came from its own CDN once, at build time.
+  | Library | Version | Licence | sha256 of the shipped file |
+  |---|---|---|---|
+  | docx-preview (`docx-preview.min.js`) | 0.4.1 | Apache-2.0 | `c4a133c6…f530c2` |
+  | JSZip (`jszip.min.js`) | 3.10.2 | MIT (bundles pako 1.0.11, MIT) | `7f839b2d…2dc1` |
+  | SheetJS CE (`xlsx.full.min.js`) | 0.20.3 | Apache-2.0 | `cc015130…6f41` |
+  None of them uses `eval`, so the pages run under a strict Content Security Policy (`default-src 'none'`,
+  scripts only from the app). Inline styles are allowed because docx-preview writes them.
+- **The WebView** (`viewer/office/OfficeWebView.kt`) loads pages from
+  `https://appassets.androidplatform.net/assets/viewer/` through `WebViewAssetLoader`; the open file is served
+  at `/doc/current` by streaming it from the Storage Access Framework. Every other request gets an empty 403,
+  links never navigate (`shouldOverrideUrlLoading` is always true), and network loads, file access, content
+  access, DOM storage, the cache, Safe Browsing and WebView metrics are all off. The page talks back with
+  `addWebMessageListener` limited to that origin. Debug builds turn on `chrome://inspect` and console logging.
+- **Page settings** (theme colours, insets, where to resume, the sheet tab) travel as JSON in the URL
+  fragment, so nothing is injected into the page before it loads.
+- **Rotation doesn't reload**: `ViewerActivity` now handles configuration changes itself
+  (`android:configChanges`), so the WebView keeps its laid-out document. Compose re-lays out the screen; the
+  PDF list re-measures because its state is keyed on the page width.
+- **Word**: docx-preview draws white pages; CSS `zoom` scales them to the screen width (pinch zoom goes up to
+  5x). The page under the middle of the screen drives the page pill, and the exact top spot is saved like a
+  PDF's. Taps show and hide the bar, as in the PDF viewer. Embedded HTML chunks and comments are not drawn.
+  The viewport has `minimum-scale=1`: without it the WebView widened the layout to fit the unscaled pages
+  before they were fitted, so the fit used the wrong width.
+- **Sheets** sit between the top bar and the sheet tabs (tabs only with 2+ visible sheets; hidden sheets,
+  rows and columns are left out, like Excel). Rows are drawn in chunks of about 20,000 cells; at most 6 chunks
+  are in the page, and chunks far above are swapped for a spacer of the same height. Column letters and row
+  numbers stay put while scrolling. Fill colours and column widths are read for files up to 15 MB; bigger
+  files skip styles to save memory. Text runs on over up to 8 empty cells to its right, as in Excel. Each tab
+  remembers its scroll spot while the file is open.
+- **CSV** is decoded in the page: UTF-8 (strict), UTF-16 with a byte-order mark, else Windows-1252 (Excel's
+  usual export). It is read with `raw`, so values stay exactly as written (leading zeros, dates). A CSV that
+  starts like another format SheetJS sniffs for ("<", "ID", "TABLE") is given a `sep=` line first.
+- **Password-protected Word and Excel files** are found before parsing (an encrypted Office file is a CFB
+  container with an `EncryptedPackage` stream) and show "This file is password-protected". Old binary
+  `.doc`/`.xls` files show "unsupported" with "Open with another app".
+- **Text files** open in Compose, not the WebView: the first 10 MB, UTF-8 (strict), UTF-16 with a BOM, else
+  ISO-8859-1. A character cut in half at the 10 MB mark is dropped. Lines over 4,000 characters are shown as
+  several rows so no row is huge. A "monospace font" menu item lasts while the file is open (saved settings
+  arrive in Phase 5).
+- **Search** uses one bar for every type: close, the query, "3 of 12", up and down. Typing waits 250 ms.
+  Word uses the WebView's find-in-page (its own highlight colours); sheets search every cell's shown text
+  in every visible sheet, switch tabs to a match and highlight it; text files search in Kotlin. Search
+  stops at 10,000 matches ("10000+").
+- **Errors**: a renderer killed in the background reloads the page once; a renderer killed while laying the
+  file out shows "too large"; a renderer crash shows "Caden couldn't show this file". No WebView at all
+  shows how to fix it. "Too large" now offers "Open with another app" too.
+- **Theme additions**: paper colours for the sheet grid (`paper`, `paperHeader`, `paperGrid`, `onPaper`), search
+  highlight colours derived from the accent, `documentText`/`documentMono` type for text files, and the new
+  sizes in `Dimens.kt`.
+
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
@@ -165,4 +220,13 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - Dark page mode (Phase 5) will invert photos too.
 - Word/Excel layouts will be close to MS Office but not pixel-perfect; complex layouts, charts, SmartArt
   and unusual fonts may differ. SheetJS does not recalculate formulas: stored results are shown.
+- **Word page breaks** follow the breaks Word saved in the file (`lastRenderedPageBreak`) and explicit
+  breaks. A file saved by a tool that writes neither shows as one long page.
+- **Sheets show values, fills and widths only**: SheetJS CE gives no alignment, wrapping, fonts, borders,
+  charts or images. Text is left-aligned, numbers right-aligned. Fills that use theme colour 0 are not shown.
+- **Big workbooks need a lot of memory while opening**: SheetJS reads the whole file before showing anything.
+  On the emulator a 20 MB .xlsx (160,000 rows x 8 columns) opened in a few seconds, but the WebView's renderer
+  peaked around 660 MB while reading it (about 90 MB of live data once read). On a low-memory phone Android
+  may kill the renderer first; Caden then says the file is too large and offers another app.
+- **Text search** misses a match that crosses the point where a very long line was split for display.
 - Viewing only; no editing in v1.

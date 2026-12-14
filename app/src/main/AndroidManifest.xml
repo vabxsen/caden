@@ -37,10 +37,14 @@
             The viewers' entry point, for "Open with", "Share" and files opened inside Caden.
             An empty taskAffinity keeps a file opened from another app out of Caden's own task, so
             Back returns to that app; autoRemoveFromRecents drops that task once the file is closed.
+            configChanges: rotation, split-screen resizes and display changes don't recreate the viewer,
+            so the Word and Excel WebView keeps its laid-out document (no reload flash). Compose
+            re-lays out the screen itself.
         -->
         <activity
             android:name=".viewer.ViewerActivity"
             android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
@@ -73,6 +77,14 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
             </intent-filter>
         </activity>
+
+        <!-- The Word and Excel WebView sends no usage metrics and makes no Safe Browsing checks. -->
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
+        <meta-data
+            android:name="android.webkit.WebView.EnableSafeBrowsing"
+            android:value="false" />
 
         <!--
             Serves Caden's inbox copies (cacheDir/inbox) to its own viewer, and to apps the user shares a

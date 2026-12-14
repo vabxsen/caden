@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.vabxsen.caden.R
@@ -52,6 +53,19 @@ data class CadenTypography(
     val button: TextStyle,
     /** "34 / 82" page counter, with tabular figures so it does not jiggle while scrolling. */
     val pageNumber: TextStyle,
+    /** Text files read as plain text. */
+    val documentText: TextStyle,
+    /** Text files in the monospace option (the system monospace font: logs, code, tables in text). */
+    val documentMono: TextStyle,
+)
+
+/**
+ * A text file shows each line as its own item. Without this, Compose trims the line spacing above the first
+ * and below the last line of each item, so separate lines sat closer together than a wrapped line's rows.
+ */
+private val DocumentLineHeight = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None,
 )
 
 val CadenTextStyles = CadenTypography(
@@ -119,6 +133,20 @@ val CadenTextStyles = CadenTypography(
         fontSize = 13.sp,
         lineHeight = 18.sp,
         fontFeatureSettings = "tnum",
+    ),
+    documentText = TextStyle(
+        fontFamily = Inter,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        lineHeightStyle = DocumentLineHeight,
+    ),
+    documentMono = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 20.sp,
+        lineHeightStyle = DocumentLineHeight,
     ),
 )
 

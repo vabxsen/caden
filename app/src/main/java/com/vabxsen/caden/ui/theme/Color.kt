@@ -22,9 +22,19 @@ data class CadenColors(
     val excel: Color,
     val onExcel: Color,
     val other: Color,
+    /** Spreadsheet "paper" from the spec: white cells, light header cells and a 1 px grid. */
+    val paper: Color,
+    val paperHeader: Color,
+    val paperGrid: Color,
+    /** Text on paper (cell values, row numbers and column letters). */
+    val onPaper: Color,
 ) {
     /** The orange `pdf` colour doubles as the brand accent (logo dot, sliders, focus). */
     val accent: Color get() = pdf
+
+    /** Search matches: a translucent orange box, stronger for the current match. */
+    val searchHit: Color get() = accent.copy(alpha = 0.35f)
+    val searchHitCurrent: Color get() = accent.copy(alpha = 0.75f)
 }
 
 val CadenPalette = CadenColors(
@@ -41,6 +51,10 @@ val CadenPalette = CadenColors(
     excel = Color(0xFF47DE9C),
     onExcel = Color(0xFF08170F),
     other = Color(0xFFC9CDD6),
+    paper = Color(0xFFFFFFFF),
+    paperHeader = Color(0xFFE3E7EF),
+    paperGrid = Color(0xFFDCDFE6),
+    onPaper = Color(0xFF121316),
 )
 
 internal val LocalCadenColors = staticCompositionLocalOf { CadenPalette }

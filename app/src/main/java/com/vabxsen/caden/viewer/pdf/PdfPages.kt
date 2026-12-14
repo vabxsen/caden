@@ -1,11 +1,5 @@
 package com.vabxsen.caden.viewer.pdf
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +16,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -40,17 +33,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.vabxsen.caden.R
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
-import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
+import com.vabxsen.caden.viewer.PagePill
 import com.vabxsen.caden.viewer.ReadingPosition
 import com.vabxsen.caden.viewer.viewerInsets
 import kotlinx.coroutines.delay
@@ -104,8 +95,9 @@ fun PdfPages(
         val pageWidthPx = with(density) { constraints.maxWidth - (startInset + endInset).roundToPx() }
 
         // Not rememberSaveable: a saved pixel offset is wrong once the width changes. The view model
-        // keeps the position as page + fraction instead, which fits any width.
-        val listState = remember {
+        // keeps the position as page + fraction instead, which fits any width. The viewer survives
+        // rotation and window resizes, so the state is rebuilt from that position when the width changes.
+        val listState = remember(pageWidthPx) {
             val position = initialPosition()
             val page = position.page.coerceIn(0, pageCount - 1)
             val pageHeightPx = pageWidthPx / pageSizes[page].aspectRatio
@@ -153,10 +145,22 @@ fun PdfPages(
             }
         }
 
+        var pillVisible by remember { mutableStateOf(true) }
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.isScrollInProgress to listState.centerItemIndex() }
+                .distinctUntilChanged()
+                .collectLatest { (scrolling, _) ->
+                    pillVisible = true
+                    if (!scrolling) {
+                        delay(CadenMotion.PAGE_PILL_HIDE_MS)
+                        pillVisible = false
+                    }
+                }
+        }
         PagePill(
-            listState = listState,
             currentPage = currentPage,
             pageCount = pageCount,
+            visible = pillVisible,
             top = topInset + if (chromeVisible) CadenDimens.ViewerBarHeight else CadenDimens.PageGap,
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -195,57 +199,6 @@ private fun PdfPage(
                 }
             },
     )
-}
-
-/** "34 / 82" at the top right while scrolling; fades out 1.5 s after scrolling stops. */
-@Composable
-private fun PagePill(
-    listState: LazyListState,
-    currentPage: Int,
-    pageCount: Int,
-    top: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val colors = CadenTheme.colors
-    var visible by remember { mutableStateOf(true) }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to listState.centerItemIndex() }
-            .distinctUntilChanged()
-            .collectLatest { (scrolling, _) ->
-                visible = true
-                if (!scrolling) {
-                    delay(CadenMotion.PAGE_PILL_HIDE_MS)
-                    visible = false
-                }
-            }
-    }
-    val animatedTop by animateDpAsState(
-        targetValue = top + CadenDimens.PagePillMargin,
-        animationSpec = tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing),
-        label = "pillTop",
-    )
-    val label = stringResource(R.string.viewer_page_pill, currentPage + 1, pageCount)
-    val description = stringResource(R.string.viewer_page_description, currentPage + 1, pageCount)
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)),
-        exit = fadeOut(tween(CadenMotion.SLOW_MS, easing = CadenMotion.StandardEasing)),
-        modifier = modifier.padding(top = animatedTop),
-    ) {
-        Text(
-            text = label,
-            style = CadenTheme.type.pageNumber,
-            color = colors.textPrimary,
-            maxLines = 1,
-            modifier = Modifier
-                .background(colors.surface, CadenShapes.Pill)
-                .padding(
-                    horizontal = CadenDimens.PagePillHorizontalPadding,
-                    vertical = CadenDimens.PagePillVerticalPadding,
-                )
-                .clearAndSetSemantics { contentDescription = description },
-        )
-    }
 }
 
 /** Indices of the pages on screen. */

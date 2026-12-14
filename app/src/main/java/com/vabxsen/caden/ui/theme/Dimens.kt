@@ -28,6 +28,7 @@ object CadenDimens {
     // Source chips (40dp visual, centred in a 44dp touch target)
     val ChipHeight = 40.dp
     val ChipHorizontalPadding = 14.dp
+    val ChipVerticalPadding = 6.dp
     val ChipGap = 8.dp
 
     // File rows
@@ -57,6 +58,8 @@ object CadenDimens {
     // Misc
     val TypeDot = 8.dp
     val SearchFieldHeight = 48.dp
+    val FieldHorizontalPadding = 14.dp
+    val FieldBorderWidth = 1.dp
 
     // Viewers
     val ViewerBarHeight = 60.dp
@@ -69,6 +72,16 @@ object CadenDimens {
     val MessageIcon = 40.dp
     val MessageGap = 16.dp
     val Spinner = 36.dp
+
+    /** Viewer search bar: space between the field, the match count and the up/down buttons. */
+    val SearchBarGap = 8.dp
+
+    /** Sheet tabs: the chip row under a spreadsheet. Long sheet names end in "…" at this width. */
+    val SheetTabsVerticalPadding = 6.dp
+    val SheetTabMaxWidth = 200.dp
+
+    /** Text viewer: space between the screen edges and the text. */
+    val TextSidePadding = 20.dp
 
     /** Bottom sheets: space under the last row. */
     val SheetBottomPadding = 24.dp
@@ -86,6 +99,9 @@ object CadenMotion {
 
     /** A spinner only appears if opening takes longer than this (no flash on fast opens). */
     const val SPINNER_DELAY_MS = 400L
+
+    /** Searching inside a file waits this long after the last keystroke. */
+    const val SEARCH_DEBOUNCE_MS = 250L
     const val PRESSED_SCALE = 0.97f
 
     /** Material "standard" easing curve. */

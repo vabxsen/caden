@@ -1,0 +1,150 @@
+/*
+ * Caden's Word and spreadsheet pages. Colours and spacing come from the app theme (set as CSS variables
+ * by common.js from the page config), so nothing here repeats a theme value.
+ */
+html {
+  background: var(--background);
+  color: var(--text-secondary);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  /* Chunks are added and removed in code, which keeps the screen still itself. */
+  overflow-anchor: none;
+  /* In-page jumps and find-in-page stop below Caden's top bar. */
+  scroll-padding-top: var(--inset-top, 0px);
+}
+
+body {
+  margin: 0;
+  font-family: sans-serif;
+}
+
+.message {
+  margin: 0;
+  padding: 48px 24px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-secondary);
+}
+
+/* ---- Word ---- */
+
+html:has(body.docx),
+body.docx {
+  overflow-x: hidden;
+}
+
+#document {
+  box-sizing: border-box;
+  padding:
+    calc(var(--inset-top, 0px) + var(--page-gap, 12px))
+    var(--inset-right, 0px)
+    calc(var(--inset-bottom, 0px) + var(--page-gap, 12px))
+    var(--inset-left, 0px);
+}
+
+/* docx-preview draws grey padding around the pages; Caden's background shows instead. */
+#document .docx-wrapper {
+  background: transparent !important;
+  padding: 0 !important;
+  display: flex;
+  flex-flow: column;
+  align-items: center;
+}
+
+#document .docx-wrapper > section.docx {
+  margin: 0 0 var(--page-gap-zoomed, 12px) 0 !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
+  flex: none;
+}
+
+#document .docx-wrapper > section.docx:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* ---- Spreadsheets ---- */
+
+#sheet {
+  display: inline-block;
+  min-width: 100%;
+}
+
+table.grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  background: var(--paper);
+  color: var(--on-paper);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+table.grid th,
+table.grid td {
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-right: 1px solid var(--paper-grid);
+  border-bottom: 1px solid var(--paper-grid);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  vertical-align: bottom;
+}
+
+table.grid th {
+  background: var(--paper-header);
+  color: var(--on-paper);
+  font-weight: normal;
+  font-size: 12px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* Column letters stay at the top and row numbers at the left while scrolling. */
+table.grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 24px;
+}
+
+table.grid tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+table.grid thead th.corner {
+  left: 0;
+  z-index: 3;
+}
+
+table.grid tbody.spacer td {
+  padding: 0;
+  border: 0;
+}
+
+table.grid td.r {
+  text-align: right;
+}
+
+table.grid td.c {
+  text-align: center;
+}
+
+/* Text runs on over empty cells to its right; the inner box stops at the next filled cell. */
+table.grid td.ov {
+  overflow: visible;
+}
+
+table.grid td.ov > div {
+  overflow: hidden;
+}
+
+table.grid td.hit {
+  box-shadow: inset 0 0 0 999px var(--search-hit);
+}
+
+table.grid td.hit.cur {
+  box-shadow: inset 0 0 0 999px var(--search-hit-current), inset 0 0 0 2px var(--accent);
+}

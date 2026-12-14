@@ -68,17 +68,38 @@
     <string name="viewer_loading">Opening file</string>
     <string name="viewer_page_pill">%1$d / %2$d</string>
     <string name="viewer_page_description">Page %1$d of %2$d</string>
-    <string name="viewer_not_yet">Word, Excel, CSV and text files open in Phase 4</string>
     <string name="viewer_no_other_app">No other app can open this file</string>
     <string name="viewer_cant_share">This file can\'t be shared</string>
     <string name="viewer_remove_from_recents">Remove from Recents</string>
     <string name="viewer_too_large_for_recents">This file is over 300 MB, so it won\'t stay in Recents</string>
+    <string name="viewer_search">Search in this file</string>
+    <string name="viewer_monospace_font">Use monospace font</string>
+    <string name="viewer_normal_font">Use normal font</string>
+
+    <!-- Search inside a file -->
+    <string name="search_in_file_hint">Search in file</string>
+    <string name="search_close">Close search</string>
+    <string name="search_previous">Previous match</string>
+    <string name="search_next">Next match</string>
+    <!-- "3 of 12" -->
+    <string name="search_count">%1$d of %2$d</string>
+    <!-- Search stopped early: "3 of 10000+" -->
+    <string name="search_count_capped">%1$d of %2$d+</string>
+    <string name="search_none">No matches</string>
+
+    <!-- Text and spreadsheet viewers -->
+    <string name="text_empty">This file is empty</string>
+    <string name="text_truncated">Showing the first 10 MB of this file</string>
+    <string name="sheet_empty">This sheet is empty</string>
+    <string name="sheet_tabs">Sheets</string>
 
     <!-- File info -->
     <string name="info_name">Name</string>
     <string name="info_type">Type</string>
     <string name="info_size">Size</string>
     <string name="info_pages">Pages</string>
+    <string name="info_sheets">Sheets</string>
+    <string name="info_lines">Lines</string>
     <string name="info_unknown">Unknown</string>
     <string name="kind_pdf">PDF document</string>
     <string name="kind_docx">Word document</string>
@@ -91,6 +112,9 @@
     <string name="error_permission">Caden doesn\'t have permission to open this file</string>
     <string name="error_corrupt">This file looks damaged</string>
     <string name="error_password">This PDF is password-protected and can\'t be opened here</string>
+    <string name="error_password_document">This file is password-protected and can\'t be opened here</string>
     <string name="error_unsupported">Caden can\'t open this file yet</string>
     <string name="error_too_large">This file is too large to open</string>
+    <string name="error_display">Caden couldn\'t show this file</string>
+    <string name="error_webview">Opening this file needs Android System WebView. Update it, then try again.</string>
 </resources>

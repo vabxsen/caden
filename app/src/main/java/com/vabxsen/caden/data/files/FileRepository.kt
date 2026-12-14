@@ -14,6 +14,7 @@ import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -28,6 +29,9 @@ import javax.inject.Singleton
  * provider only offered a pipe and Caden had to copy the file; delete it once the descriptor is closed.
  */
 class SeekableFile(val descriptor: ParcelFileDescriptor, val tempFile: File?)
+
+/** The first [length] bytes of a file, in [bytes]. [truncated] is true if the file goes on past them. */
+class ReadBytes(val bytes: ByteArray, val length: Int, val truncated: Boolean)
 
 /**
  * File access through `ContentResolver` only (Storage Access Framework); Caden never reads raw paths.
@@ -144,6 +148,51 @@ class FileRepository @Inject constructor(
             FileResult.Success(copyToTemp(descriptor))
         } catch (_: IOException) {
             FileResult.Failure(FileError.Corrupt)
+        }
+    }
+
+    /**
+     * Opens [uri] as a stream. Blocking: the Word and Excel viewer calls it from the WebView's own
+     * loader thread, which can't suspend.
+     */
+    fun openStreamBlocking(uri: Uri): FileResult<InputStream> = try {
+        resolver.openInputStream(uri)?.let { FileResult.Success(it) } ?: FileResult.Failure(FileError.NotFound)
+    } catch (_: FileNotFoundException) {
+        FileResult.Failure(FileError.NotFound)
+    } catch (_: SecurityException) {
+        FileResult.Failure(FileError.PermissionLost)
+    } catch (_: IllegalArgumentException) {
+        FileResult.Failure(FileError.NotFound)
+    } catch (_: IllegalStateException) {
+        FileResult.Failure(FileError.NotFound)
+    }
+
+    /**
+     * Reads up to [maxBytes] of [uri] for the text viewer. [ReadBytes.truncated] is true when the file is
+     * longer than that.
+     */
+    suspend fun readStart(uri: Uri, maxBytes: Int): FileResult<ReadBytes> = withContext(Dispatchers.IO) {
+        when (val opened = openStreamBlocking(uri)) {
+            is FileResult.Failure -> opened
+            is FileResult.Success -> try {
+                opened.value.use { input ->
+                    // Grows as it reads, so a small file costs a small buffer. One byte past the limit
+                    // tells a file of exactly maxBytes from a longer one.
+                    val output = ByteArrayOutputStream(READ_CHUNK)
+                    val chunk = ByteArray(READ_CHUNK)
+                    val limit = maxBytes + 1
+                    while (output.size() < limit) {
+                        val n = input.read(chunk, 0, minOf(chunk.size, limit - output.size()))
+                        if (n < 0) break
+                        output.write(chunk, 0, n)
+                    }
+                    val bytes = output.toByteArray()
+                    val truncated = bytes.size > maxBytes
+                    FileResult.Success(ReadBytes(bytes, length = minOf(bytes.size, maxBytes), truncated = truncated))
+                }
+            } catch (_: IOException) {
+                FileResult.Failure(FileError.Corrupt)
+            }
         }
     }
 
@@ -327,5 +376,6 @@ class FileRepository @Inject constructor(
         const val PART_SUFFIX = ".part"
         const val INBOX_KEY_BYTES = 8
         const val COPY_BUFFER_BYTES = 64 * 1024
+        const val READ_CHUNK = 64 * 1024
     }
 }

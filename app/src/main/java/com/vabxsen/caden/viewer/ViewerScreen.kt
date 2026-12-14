@@ -2,6 +2,7 @@ package com.vabxsen.caden.viewer
 
 import android.content.ContentResolver
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,36 +65,68 @@ import com.vabxsen.caden.ui.components.showReplacing
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
 import com.vabxsen.caden.ui.theme.CadenTheme
+import com.vabxsen.caden.viewer.office.OfficeFormat
+import com.vabxsen.caden.viewer.office.OfficeHooks
+import com.vabxsen.caden.viewer.office.Spreadsheet
+import com.vabxsen.caden.viewer.office.WordDocument
 import com.vabxsen.caden.viewer.pdf.PdfPages
+import com.vabxsen.caden.viewer.text.TextViewer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
-/** The viewer: top bar, the document (or a message), File info and snackbars. */
+/** The viewer: top bar (or search bar), the document (or a message), File info and snackbars. */
 @Composable
 fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ViewerContentScreen(
-        state = state,
-        notices = viewModel.notices,
-        onBack = onBack,
-        readingPosition = viewModel::readingPosition,
-        onPageChanged = viewModel::onPageChanged,
-        onPositionChanged = viewModel::onPositionChanged,
-        onToggleStar = viewModel::toggleStar,
-        onRemoveMissing = { viewModel.removeMissing(onBack) },
-    )
+    val callbacks = remember(viewModel, onBack) {
+        ViewerCallbacks(
+            onBack = onBack,
+            readingPosition = viewModel::readingPosition,
+            onPageChanged = viewModel::onPageChanged,
+            onPositionChanged = viewModel::onPositionChanged,
+            onToggleStar = viewModel::toggleStar,
+            onRemoveMissing = { viewModel.removeMissing(onBack) },
+            onOpenSearch = viewModel::openSearch,
+            onCloseSearch = viewModel::closeSearch,
+            onSearchQuery = viewModel::onSearchQueryChanged,
+            onSearchStep = viewModel::stepSearch,
+            onToggleMonospace = viewModel::toggleMonospace,
+        )
+    }
+    val officeHooks = remember(viewModel) {
+        OfficeHooks(
+            openDocument = viewModel::openDocumentStream,
+            readingPosition = viewModel::readingPosition,
+            activeSheet = viewModel::activeSheet,
+            commands = viewModel.officeCommands,
+            onEvent = viewModel::onOfficeEvent,
+            onSelectSheet = viewModel::selectSheet,
+        )
+    }
+    ViewerContentScreen(state = state, notices = viewModel.notices, callbacks = callbacks, officeHooks = officeHooks)
 }
+
+/** Everything the viewer screen can ask of its view model. */
+private class ViewerCallbacks(
+    val onBack: () -> Unit,
+    val readingPosition: () -> ReadingPosition,
+    val onPageChanged: (Int) -> Unit,
+    val onPositionChanged: (ReadingPosition) -> Unit,
+    val onToggleStar: () -> Unit,
+    val onRemoveMissing: () -> Unit,
+    val onOpenSearch: () -> Unit,
+    val onCloseSearch: () -> Unit,
+    val onSearchQuery: (String) -> Unit,
+    val onSearchStep: (Boolean) -> Unit,
+    val onToggleMonospace: () -> Unit,
+)
 
 @Composable
 private fun ViewerContentScreen(
     state: ViewerUiState,
     notices: Flow<ViewerNotice>,
-    onBack: () -> Unit,
-    readingPosition: () -> ReadingPosition,
-    onPageChanged: (Int) -> Unit,
-    onPositionChanged: (ReadingPosition) -> Unit,
-    onToggleStar: () -> Unit,
-    onRemoveMissing: () -> Unit,
+    callbacks: ViewerCallbacks,
+    officeHooks: OfficeHooks,
 ) {
     val colors = CadenTheme.colors
     val context = LocalContext.current
@@ -111,9 +145,12 @@ private fun ViewerContentScreen(
 
     val file = state.file
     val content = state.content
-    // Tapping hides the bar only while reading a document; messages always keep it.
-    val barVisible = chromeVisible || content !is ViewerContent.Pdf
+    // Tapping hides the bar only while reading pages (PDF and Word); search always keeps it.
+    val pagedDocument = content is ViewerContent.Pdf ||
+        (content is ViewerContent.Office && content.format == OfficeFormat.DOCX)
+    val barVisible = chromeVisible || !pagedDocument || state.search.open
     FullScreenEffect(fullScreen = !barVisible)
+    BackHandler(enabled = state.search.open, onBack = callbacks.onCloseSearch)
 
     val noOtherApp = stringResource(R.string.viewer_no_other_app)
     val cantShare = stringResource(R.string.viewer_cant_share)
@@ -134,6 +171,12 @@ private fun ViewerContentScreen(
                 }
             },
             ViewerAction(stringResource(R.string.viewer_open_with), R.drawable.ic_open_external, openWithAnotherApp),
+        ) + listOfNotNull(
+            ViewerAction(
+                label = stringResource(if (state.monospace) R.string.viewer_normal_font else R.string.viewer_monospace_font),
+                icon = R.drawable.ic_type,
+                onClick = callbacks.onToggleMonospace,
+            ).takeIf { content is ViewerContent.Text && !content.document.isEmpty },
             ViewerAction(stringResource(R.string.viewer_file_info), R.drawable.ic_info) { showInfo = true },
         )
     } else {
@@ -150,16 +193,29 @@ private fun ViewerContentScreen(
             is ViewerContent.Pdf -> PdfPages(
                 loader = content.loader,
                 pageSizes = content.pageSizes,
-                initialPosition = readingPosition,
+                initialPosition = callbacks.readingPosition,
                 chromeVisible = barVisible,
                 onTap = { chromeVisible = !chromeVisible },
-                onPageChanged = onPageChanged,
-                onPositionChanged = onPositionChanged,
+                onPageChanged = callbacks.onPageChanged,
+                onPositionChanged = callbacks.onPositionChanged,
             )
-            is ViewerContent.NotYet -> ViewerMessage(
-                icon = R.drawable.ic_info,
-                text = stringResource(R.string.viewer_not_yet),
-                action = openWithAction.takeIf { canHandOff },
+            // A new generation is a fresh WebView (the old renderer was killed while in the background).
+            is ViewerContent.Office -> key(content.generation) {
+                if (content.format == OfficeFormat.DOCX) {
+                    WordDocument(
+                        content = content,
+                        hooks = officeHooks,
+                        chromeVisible = barVisible,
+                        onTap = { if (!state.search.open) chromeVisible = !chromeVisible },
+                    )
+                } else {
+                    Spreadsheet(content = content, hooks = officeHooks)
+                }
+            }
+            is ViewerContent.Text -> TextViewer(
+                document = content.document,
+                monospace = state.monospace,
+                search = state.search,
             )
             is ViewerContent.Failed -> if (state.missingFromLibrary) {
                 // Opened from Recents, Starred or a type list, but deleted or access lost since.
@@ -169,13 +225,13 @@ private fun ViewerContentScreen(
                     action = MessageAction(
                         label = stringResource(R.string.viewer_remove_from_recents),
                         icon = R.drawable.ic_x,
-                        onClick = onRemoveMissing,
+                        onClick = callbacks.onRemoveMissing,
                     ),
                 )
             } else {
                 ViewerMessage(
                     icon = content.error.iconRes,
-                    text = stringResource(content.error.messageRes),
+                    text = stringResource(content.error.messageRes(file?.kind)),
                     action = openWithAction.takeIf { canHandOff && content.error.offersOtherApp },
                 )
             }
@@ -189,12 +245,24 @@ private fun ViewerContentScreen(
             exit = fadeOut(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) +
                 slideOutVertically(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) { -it / 2 },
         ) {
-            ViewerTopBar(
-                title = state.title ?: stringResource(R.string.viewer_untitled),
-                onBack = onBack,
-                star = state.libraryUri?.takeIf { !state.missingFromLibrary }?.let { ViewerStar(state.starred, onToggleStar) },
-                menu = menu,
-            )
+            if (state.search.open) {
+                ViewerSearchBar(
+                    search = state.search,
+                    onQueryChange = callbacks.onSearchQuery,
+                    onStep = callbacks.onSearchStep,
+                    onClose = callbacks.onCloseSearch,
+                )
+            } else {
+                ViewerTopBar(
+                    title = state.title ?: stringResource(R.string.viewer_untitled),
+                    onBack = callbacks.onBack,
+                    onSearch = callbacks.onOpenSearch.takeIf { state.searchable },
+                    star = state.libraryUri?.takeIf { !state.missingFromLibrary }?.let {
+                        ViewerStar(state.starred, callbacks.onToggleStar)
+                    },
+                    menu = menu,
+                )
+            }
         }
 
         CadenSnackbarHost(
@@ -207,11 +275,7 @@ private fun ViewerContentScreen(
     }
 
     if (showInfo && file != null) {
-        FileInfoSheet(
-            file = file,
-            pageCount = (content as? ViewerContent.Pdf)?.pageSizes?.size,
-            onDismiss = { showInfo = false },
-        )
+        FileInfoSheet(file = file, extra = contentDetail(content), onDismiss = { showInfo = false })
     }
 }
 
@@ -277,9 +341,22 @@ private fun ViewerMessage(
     }
 }
 
+/** Pages, sheets or lines, for File info. */
+private fun contentDetail(content: ViewerContent): Pair<Int, String>? = when (content) {
+    is ViewerContent.Pdf -> R.string.info_pages to content.pageSizes.size.toString()
+    is ViewerContent.Office -> when {
+        !content.ready -> null
+        content.pageCount != null -> R.string.info_pages to content.pageCount.toString()
+        content.format != OfficeFormat.DOCX -> R.string.info_sheets to content.sheets.size.toString()
+        else -> null
+    }
+    is ViewerContent.Text -> R.string.info_lines to content.document.lineCount.toString()
+    else -> null
+}
+
 /** A spinner that only appears if opening is slow (a cloud file downloading, say). */
 @Composable
-private fun DelayedSpinner(modifier: Modifier = Modifier) {
+internal fun DelayedSpinner(modifier: Modifier = Modifier) {
     val colors = CadenTheme.colors
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -300,7 +377,7 @@ private fun DelayedSpinner(modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FileInfoSheet(file: OpenedFile, pageCount: Int?, onDismiss: () -> Unit) {
+private fun FileInfoSheet(file: OpenedFile, extra: Pair<Int, String>?, onDismiss: () -> Unit) {
     val colors = CadenTheme.colors
     val context = LocalContext.current
     val unknown = stringResource(R.string.info_unknown)
@@ -324,7 +401,7 @@ private fun FileInfoSheet(file: OpenedFile, pageCount: Int?, onDismiss: () -> Un
                 file.kind?.let { stringResource(it.typeNameRes) } ?: file.mimeType ?: unknown,
             )
             InfoRow(R.string.info_size, file.sizeBytes?.let { Formatter.formatFileSize(context, it) } ?: unknown)
-            if (pageCount != null) InfoRow(R.string.info_pages, pageCount.toString())
+            if (extra != null) InfoRow(extra.first, extra.second)
         }
     }
 }

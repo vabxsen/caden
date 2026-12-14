@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
@@ -50,7 +49,7 @@ fun SourceChip(
                 .clip(CadenShapes.Chip)
                 .background(colors.surface)
                 .indication(interactionSource, ripple())
-                .padding(horizontal = CadenDimens.ChipHorizontalPadding, vertical = 6.dp),
+                .padding(horizontal = CadenDimens.ChipHorizontalPadding, vertical = CadenDimens.ChipVerticalPadding),
             contentAlignment = Alignment.Center,
         ) {
             Text(
