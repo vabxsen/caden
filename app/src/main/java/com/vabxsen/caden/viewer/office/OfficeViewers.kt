@@ -81,6 +81,8 @@ import kotlin.math.roundToInt
 internal class OfficeHooks(
     val openDocument: () -> FileResult<InputStream>,
     val readingPosition: () -> ReadingPosition,
+    /** EPUB: where to open the book (an EPUB CFI), or null for the start. */
+    val bookPosition: () -> String?,
     val activeSheet: () -> Int,
     val commands: Flow<OfficeCommand>,
     val onEvent: (OfficeEvent) -> Unit,
@@ -88,8 +90,9 @@ internal class OfficeHooks(
 )
 
 /**
- * A Word document: white pages on the dark background, scaled to the screen width, with the page pill.
- * Like the PDF viewer it runs under the top bar, so hiding the bar (a tap) doesn't move the pages.
+ * A Word document or a PowerPoint deck: white pages (slides) on the dark background, scaled to the screen
+ * width, with the page pill. Like the PDF viewer it runs under the top bar, so hiding the bar (a tap) doesn't
+ * move the pages.
  */
 @Composable
 internal fun WordDocument(
@@ -140,6 +143,7 @@ internal fun WordDocument(
             hooks = hooks,
             onEvent = onEvent,
             pageInsets = pageInsets,
+            dark = false,
             // While searching, the keyboard takes the bottom of the screen; matches scroll into the rest.
             modifier = Modifier
                 .fillMaxSize()
@@ -191,6 +195,7 @@ internal fun Spreadsheet(
                 hooks = hooks,
                 onEvent = hooks.onEvent,
                 pageInsets = null,
+                dark = false,
                 modifier = Modifier.fillMaxSize(),
             )
             if (!content.ready) DelayedSpinner(Modifier.align(Alignment.Center))
@@ -202,6 +207,59 @@ internal fun Spreadsheet(
                 onSelect = hooks.onSelectSheet,
             )
         }
+    }
+}
+
+/**
+ * An EPUB: pages that turn sideways, filling the screen inside the system bars. Caden's bars lie over the page
+ * while shown (a tap in the middle shows or hides them), so the text never moves. [dark] is the page mode
+ * (light text on Caden's background).
+ */
+@Composable
+internal fun EpubBook(
+    content: ViewerContent.Office,
+    hooks: OfficeHooks,
+    dark: Boolean,
+    onTap: () -> Unit,
+    onPageTurn: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val layoutDirection = LocalLayoutDirection.current
+    val insets = viewerInsets().asPaddingValues()
+    val pageInsets = PageInsets(
+        top = insets.calculateTopPadding() + CadenDimens.SectionGap,
+        end = insets.calculateEndPadding(layoutDirection),
+        bottom = insets.calculateBottomPadding() + CadenDimens.SectionGap,
+        start = insets.calculateStartPadding(layoutDirection),
+    )
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnPageTurn by rememberUpdatedState(onPageTurn)
+    val onEvent: (OfficeEvent) -> Unit = remember(hooks) {
+        { event ->
+            when {
+                event == OfficeEvent.Tapped -> currentOnTap()
+                event is OfficeEvent.Located && event.turned -> currentOnPageTurn()
+            }
+            hooks.onEvent(event)
+        }
+    }
+    val colors = CadenTheme.colors
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(if (dark) colors.background else colors.paper),
+    ) {
+        OfficeWebViewHost(
+            format = content.format,
+            mimeType = content.mimeType,
+            ready = content.ready,
+            hooks = hooks,
+            onEvent = onEvent,
+            pageInsets = pageInsets,
+            dark = dark,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (!content.ready) DelayedSpinner(Modifier.align(Alignment.Center))
     }
 }
 
@@ -220,6 +278,7 @@ private fun OfficeWebViewHost(
     hooks: OfficeHooks,
     onEvent: (OfficeEvent) -> Unit,
     pageInsets: PageInsets?,
+    dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = CadenTheme.colors
@@ -242,7 +301,16 @@ private fun OfficeWebViewHost(
                 // Reported after this frame, not while the view is being built.
                 View(context).also { it.post { currentOnEvent(OfficeEvent.WebViewUnavailable) } }
             } else {
-                val config = pageConfig(format, colors, strings, pageInsets, hooks.readingPosition(), hooks.activeSheet())
+                val config = pageConfig(
+                    format = format,
+                    colors = colors,
+                    strings = strings,
+                    insets = pageInsets,
+                    position = hooks.readingPosition(),
+                    bookPosition = hooks.bookPosition(),
+                    sheet = hooks.activeSheet(),
+                    dark = dark,
+                )
                 created.loadUrl(officePageUrl(format, config.toString()))
                 webView = created
                 created
@@ -274,6 +342,12 @@ private fun OfficeWebViewHost(
         hooks.commands.collect { view.run(it, format) }
     }
 
+    // EPUB: the moon button switches the page mode without reloading (the start-up value is in the config).
+    LaunchedEffect(webView, ready, dark) {
+        val view = webView ?: return@LaunchedEffect
+        if (ready && format == OfficeFormat.EPUB) view.evaluateJavascript("Caden.setDark($dark)", null)
+    }
+
     // Rotation or a cutout change moves the bars; the page adjusts its padding without reloading.
     LaunchedEffect(webView, pageInsets) {
         val view = webView ?: return@LaunchedEffect
@@ -291,7 +365,9 @@ private fun pageConfig(
     strings: OfficeStrings,
     insets: PageInsets?,
     position: ReadingPosition,
+    bookPosition: String?,
     sheet: Int,
+    dark: Boolean,
 ): JsonObject = buildJsonObject {
     put("format", format.configName)
     putJsonObject("colors") {
@@ -302,6 +378,7 @@ private fun pageConfig(
         put("paperHeader", colors.paperHeader.cssHex())
         put("paperGrid", colors.paperGrid.cssHex())
         put("onPaper", colors.onPaper.cssHex())
+        put("textPrimary", colors.textPrimary.cssHex())
         put("searchHit", colors.searchHit.cssRgba())
         put("searchHitCurrent", colors.searchHitCurrent.cssRgba())
     }
@@ -310,7 +387,9 @@ private fun pageConfig(
     putJsonObject("restore") {
         put("page", position.page)
         put("fraction", position.offsetFraction)
+        if (bookPosition != null) put("cfi", bookPosition)
     }
+    put("dark", dark)
     put("sheet", sheet)
     putJsonObject("strings") {
         put("emptySheet", strings.emptySheet)

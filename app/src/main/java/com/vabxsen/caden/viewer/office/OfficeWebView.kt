@@ -41,7 +41,7 @@ internal fun officePageUrl(format: OfficeFormat, config: String): String =
     "$VIEWER_ORIGIN/assets/viewer/${format.page}#${Uri.encode(config)}"
 
 /**
- * Builds the locked-down WebView for Word, Excel and CSV files (see "Word and Excel viewer" in the spec):
+ * Builds the locked-down WebView for Word, Excel, CSV, PowerPoint and EPUB files (see "Word and Excel viewer" in the spec):
  * - Pages and scripts come from the APK's `assets/viewer` through [WebViewAssetLoader]; the file comes from
  *   [openDocument] at `/doc/current`. Every other request gets an empty 403. No file or content access,
  *   no network, no storage, no navigation away.
@@ -134,6 +134,7 @@ internal fun createOfficeWebView(
 /** Runs [command] in the page (or, for Word search, through the WebView's find-in-page). */
 internal fun WebView.run(command: OfficeCommand, format: OfficeFormat) {
     when (command) {
+        is OfficeCommand.GoToChapter -> evaluateJavascript("Caden.goToChapter(${command.index})", null)
         is OfficeCommand.ShowSheet -> evaluateJavascript("Caden.showSheet(${command.index})", null)
         is OfficeCommand.Search -> when {
             format != OfficeFormat.DOCX ->

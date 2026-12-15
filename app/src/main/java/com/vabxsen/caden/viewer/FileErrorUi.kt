@@ -57,4 +57,8 @@ val FileKind.typeNameRes: Int
         FileKind.XLSX -> R.string.kind_xlsx
         FileKind.CSV -> R.string.kind_csv
         FileKind.TXT -> R.string.kind_txt
+        FileKind.DOC -> R.string.kind_doc
+        FileKind.XLS -> R.string.kind_xls
+        FileKind.PPTX -> R.string.kind_pptx
+        FileKind.EPUB -> R.string.kind_epub
     }

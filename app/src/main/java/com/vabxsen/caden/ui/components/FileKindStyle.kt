@@ -16,8 +16,10 @@ fun FileKind.markerColor(): Color {
     val colors = CadenTheme.colors
     return when (this) {
         FileKind.PDF -> colors.pdf
-        FileKind.DOCX -> colors.word
-        FileKind.XLSX -> colors.excel
+        FileKind.DOCX, FileKind.DOC -> colors.word
+        FileKind.XLSX, FileKind.XLS -> colors.excel
+        FileKind.PPTX -> colors.powerpoint
+        FileKind.EPUB -> colors.epub
         FileKind.CSV, FileKind.TXT -> colors.other
     }
 }
@@ -29,8 +31,10 @@ fun FileKind.onMarkerColor(): Color {
     val colors = CadenTheme.colors
     return when (this) {
         FileKind.PDF -> colors.onPdf
-        FileKind.DOCX -> colors.onWord
-        FileKind.XLSX -> colors.onExcel
+        FileKind.DOCX, FileKind.DOC -> colors.onWord
+        FileKind.XLSX, FileKind.XLS -> colors.onExcel
+        FileKind.PPTX -> colors.onPowerpoint
+        FileKind.EPUB -> colors.onEpub
         FileKind.CSV, FileKind.TXT -> colors.background
     }
 }
@@ -39,18 +43,19 @@ fun FileKind.onMarkerColor(): Color {
 val FileKind.iconRes: Int
     get() = when (this) {
         FileKind.PDF -> R.drawable.ic_file
-        FileKind.DOCX -> R.drawable.ic_word
-        FileKind.XLSX, FileKind.CSV -> R.drawable.ic_sheet
-        FileKind.TXT -> R.drawable.ic_word
+        FileKind.DOCX, FileKind.DOC, FileKind.TXT -> R.drawable.ic_word
+        FileKind.XLSX, FileKind.XLS, FileKind.CSV -> R.drawable.ic_sheet
+        FileKind.PPTX -> R.drawable.ic_presentation
+        FileKind.EPUB -> R.drawable.ic_book_open
     }
 
-/** Plural label used on Home tiles and type-list titles. */
+/** Plural label used on Home tiles and type-list titles. Only [FileKind.tileKinds] have a type list. */
 @get:StringRes
 val FileKind.tileLabelRes: Int
     get() = when (this) {
         FileKind.PDF -> R.string.tile_pdfs
-        FileKind.DOCX, FileKind.TXT -> R.string.tile_word
-        FileKind.XLSX, FileKind.CSV -> R.string.tile_excel
+        FileKind.DOCX, FileKind.DOC, FileKind.TXT, FileKind.PPTX, FileKind.EPUB -> R.string.tile_word
+        FileKind.XLSX, FileKind.XLS, FileKind.CSV -> R.string.tile_excel
     }
 
 /** One-line empty state for a type list. */
@@ -58,6 +63,6 @@ val FileKind.tileLabelRes: Int
 val FileKind.typeListEmptyRes: Int
     get() = when (this) {
         FileKind.PDF -> R.string.type_list_empty_pdf
-        FileKind.DOCX, FileKind.TXT -> R.string.type_list_empty_word
-        FileKind.XLSX, FileKind.CSV -> R.string.type_list_empty_excel
+        FileKind.DOCX, FileKind.DOC, FileKind.TXT, FileKind.PPTX, FileKind.EPUB -> R.string.type_list_empty_word
+        FileKind.XLSX, FileKind.XLS, FileKind.CSV -> R.string.type_list_empty_excel
     }

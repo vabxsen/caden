@@ -66,6 +66,9 @@ import com.vabxsen.caden.ui.components.showReplacing
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
 import com.vabxsen.caden.ui.theme.CadenTheme
+import com.vabxsen.caden.viewer.office.ChaptersSheet
+import com.vabxsen.caden.viewer.office.EpubBook
+import com.vabxsen.caden.viewer.office.EpubControls
 import com.vabxsen.caden.viewer.office.OfficeFormat
 import com.vabxsen.caden.viewer.office.OfficeHooks
 import com.vabxsen.caden.viewer.office.Spreadsheet
@@ -79,6 +82,7 @@ import com.vabxsen.caden.viewer.pdf.PdfPager
 import com.vabxsen.caden.viewer.pdf.PdfPages
 import com.vabxsen.caden.viewer.pdf.PdfPasswordPrompt
 import com.vabxsen.caden.viewer.pdf.ThumbnailsSheet
+import com.vabxsen.caden.viewer.text.TextOnlyNote
 import com.vabxsen.caden.viewer.text.TextViewer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -101,6 +105,7 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
             onSearchQuery = viewModel::onSearchQueryChanged,
             onSearchStep = viewModel::stepSearch,
             onToggleMonospace = viewModel::toggleMonospace,
+            onGoToChapter = viewModel::goToChapter,
         )
     }
     val pdfHooks = remember(viewModel) {
@@ -117,6 +122,7 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
         OfficeHooks(
             openDocument = viewModel::openDocumentStream,
             readingPosition = viewModel::readingPosition,
+            bookPosition = viewModel::bookPosition,
             activeSheet = viewModel::activeSheet,
             commands = viewModel.officeCommands,
             onEvent = viewModel::onOfficeEvent,
@@ -146,6 +152,7 @@ private class ViewerCallbacks(
     val onSearchQuery: (String) -> Unit,
     val onSearchStep: (Boolean) -> Unit,
     val onToggleMonospace: () -> Unit,
+    val onGoToChapter: (Int) -> Unit,
 )
 
 @Composable
@@ -173,15 +180,17 @@ private fun ViewerContentScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showThumbnails by rememberSaveable { mutableStateOf(false) }
     var showJump by rememberSaveable { mutableStateOf(false) }
+    var showChapters by rememberSaveable { mutableStateOf(false) }
 
     val file = state.file
     val content = state.content
-    // Tapping hides the bar only while reading pages (PDF and Word); search always keeps it.
-    val pagedDocument = content is ViewerContent.Pdf ||
-        (content is ViewerContent.Office && content.format == OfficeFormat.DOCX)
+    val book = content as? ViewerContent.Office
+    val isBook = book?.format == OfficeFormat.EPUB
+    // Tapping hides the bar only while reading pages (PDF, Word, PowerPoint and books); search always keeps it.
+    val pagedDocument = content is ViewerContent.Pdf || book?.format?.paged == true || isBook
     val barVisible = chromeVisible || !pagedDocument || state.search.open
-    // The PDF controls come and go with the top bar, and make way for the search bar.
-    val controlsVisible = content is ViewerContent.Pdf && barVisible && !state.search.open
+    // The PDF and book controls come and go with the top bar, and make way for the search bar.
+    val controlsVisible = (content is ViewerContent.Pdf || (isBook && book.ready)) && barVisible && !state.search.open
     FullScreenEffect(fullScreen = !barVisible)
     KeepScreenOnEffect(state.keepScreenOn)
     BackHandler(enabled = state.search.open, onBack = callbacks.onCloseSearch)
@@ -262,21 +271,29 @@ private fun ViewerContentScreen(
             )
             // A new generation is a fresh WebView (the old renderer was killed while in the background).
             is ViewerContent.Office -> key(content.generation) {
-                if (content.format == OfficeFormat.DOCX) {
-                    WordDocument(
+                when {
+                    content.format.paged -> WordDocument(
                         content = content,
                         hooks = officeHooks,
                         chromeVisible = barVisible,
                         onTap = { if (!state.search.open) chromeVisible = !chromeVisible },
                     )
-                } else {
-                    Spreadsheet(content = content, hooks = officeHooks)
+                    content.format == OfficeFormat.EPUB -> EpubBook(
+                        content = content,
+                        hooks = officeHooks,
+                        dark = state.darkPage,
+                        onTap = { chromeVisible = !chromeVisible },
+                        // Reading on: the bars step aside.
+                        onPageTurn = { chromeVisible = false },
+                    )
+                    else -> Spreadsheet(content = content, hooks = officeHooks)
                 }
             }
             is ViewerContent.Text -> TextViewer(
                 document = content.document,
                 monospace = state.monospace,
                 search = state.search,
+                textOnly = if (content.textOnly) TextOnlyNote(openWithAnotherApp.takeIf { canHandOff }) else null,
             )
             is ViewerContent.Failed -> if (state.missingFromLibrary) {
                 // Opened from Recents, Starred or a type list, but deleted or access lost since.
@@ -348,6 +365,26 @@ private fun ViewerContentScreen(
             }
         }
 
+        if (book != null && isBook) {
+            AnimatedVisibility(
+                visible = controlsVisible,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) +
+                    slideInVertically(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
+                exit = fadeOut(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) +
+                    slideOutVertically(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
+            ) {
+                EpubControls(
+                    chapter = book.chapters.getOrNull(book.chapter)?.label,
+                    progress = book.bookProgress,
+                    darkPage = state.darkPage,
+                    onChapters = { showChapters = true },
+                    onToggleDark = callbacks.onToggleDark,
+                    onShare = share.takeIf { canHandOff },
+                )
+            }
+        }
+
         CadenSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -360,6 +397,17 @@ private fun ViewerContentScreen(
 
     if (showInfo && file != null) {
         FileInfoSheet(file = file, extra = contentDetail(content), onDismiss = { showInfo = false })
+    }
+    if (showChapters && book != null && isBook) {
+        ChaptersSheet(
+            chapters = book.chapters,
+            current = book.chapter,
+            onPick = { index ->
+                showChapters = false
+                callbacks.onGoToChapter(index)
+            },
+            onDismiss = { showChapters = false },
+        )
     }
     if (content is ViewerContent.Pdf) {
         if (showThumbnails) {
@@ -466,8 +514,10 @@ private fun contentDetail(content: ViewerContent): Pair<Int, String>? = when (co
     is ViewerContent.Pdf -> R.string.info_pages to content.pageSizes.size.toString()
     is ViewerContent.Office -> when {
         !content.ready -> null
-        content.pageCount != null -> R.string.info_pages to content.pageCount.toString()
-        content.format != OfficeFormat.DOCX -> R.string.info_sheets to content.sheets.size.toString()
+        content.format == OfficeFormat.EPUB -> R.string.info_chapters to content.chapters.size.toString()
+        content.pageCount != null ->
+            (if (content.format == OfficeFormat.PPTX) R.string.info_slides else R.string.info_pages) to content.pageCount.toString()
+        content.format.sheet -> R.string.info_sheets to content.sheets.size.toString()
         else -> null
     }
     is ViewerContent.Text -> R.string.info_lines to content.document.lineCount.toString()

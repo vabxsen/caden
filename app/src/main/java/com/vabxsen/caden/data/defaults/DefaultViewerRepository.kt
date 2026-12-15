@@ -43,7 +43,7 @@ class DefaultViewerRepository @Inject constructor(
 
     /** Which app opens each type now, in [FileKind] order. Asks the package manager, so runs off the main thread. */
     suspend fun current(): Map<FileKind, DefaultApp> = withContext(Dispatchers.IO) {
-        FileKind.entries.associateWith(::currentFor)
+        FileKind.defaultViewerKinds.associateWith(::currentFor)
     }
 
     /**

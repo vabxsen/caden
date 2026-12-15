@@ -81,7 +81,8 @@
       return XLSX.read(csvText(C.decodeText(bytes)), { type: 'string', raw: true, dense: true });
     }
     if (C.isCfb(bytes) && C.hasEncryptedPackage(bytes)) throw new C.Error('password');
-    if (!C.isZip(bytes) && !C.isCfb(bytes)) throw new C.Error('corrupt');
+    // Many ".xls" downloads are really web pages or tab-separated text, which SheetJS also reads.
+    if (!C.isZip(bytes) && !C.isCfb(bytes) && config.format !== 'xls') throw new C.Error('corrupt');
     try {
       return XLSX.read(bytes, {
         type: 'array',

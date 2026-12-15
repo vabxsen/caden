@@ -20,13 +20,41 @@ enum class OfficeFormat(
 ) {
     DOCX("docx.html", "docx"),
     XLSX("sheet.html", "xlsx"),
+    XLS("sheet.html", "xls"),
     CSV("sheet.html", "csv"),
+    PPTX("slides.html", "pptx"),
+    EPUB("epub.html", "epub"),
+    ;
+
+    /** Pages stacked down the screen, with the page pill; a tap shows or hides the bars. */
+    val paged: Boolean get() = this == DOCX || this == PPTX
+
+    /** Spreadsheets: the sheet between the top bar and the sheet tabs. */
+    val sheet: Boolean get() = this == XLSX || this == XLS || this == CSV
 }
 
-/** Something the Word or Excel viewer reported, from the page or from the WebView itself. */
+/** One entry in an EPUB's table of contents. [level] is 0 at the top and goes up with nesting. */
+data class Chapter(val label: String, val level: Int)
+
+/** Something a viewer page reported, from the page or from the WebView itself. */
 sealed interface OfficeEvent {
-    /** The file is on screen. Word gives a page count; sheets give their tab names and the one showing. */
-    data class Loaded(val pageCount: Int?, val sheets: List<String>, val activeSheet: Int) : OfficeEvent
+    /**
+     * The file is on screen. Word and PowerPoint give a page (slide) count; sheets give their tab names and the
+     * one showing; an EPUB gives its chapters.
+     */
+    data class Loaded(
+        val pageCount: Int?,
+        val sheets: List<String>,
+        val activeSheet: Int,
+        val chapters: List<Chapter> = emptyList(),
+    ) : OfficeEvent
+
+    /**
+     * An EPUB turned a page: [position] is an EPUB CFI, [fraction] how far through the book (0 to 1), and
+     * [chapter] the index in the chapter list (-1 before the first). [turned] when the reader turned the page
+     * (a swipe or an edge tap), rather than the book moving by itself (opening, rotating).
+     */
+    data class Located(val position: String, val fraction: Float, val chapter: Int, val turned: Boolean = false) : OfficeEvent
 
     /** The page couldn't show the file. */
     data class Failed(val error: FileError) : OfficeEvent
@@ -52,6 +80,13 @@ sealed interface OfficeEvent {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
+        /** Longer chapter titles are cut; deeper nesting is shown at this depth. */
+        private const val MAX_CHAPTER_LABEL = 200
+        private const val MAX_CHAPTER_LEVEL = 4
+
+        /** A CFI is short; anything this long isn't one (and won't be stored). */
+        private const val MAX_POSITION_LENGTH = 2_000
+
         /**
          * Parses a message the page posted (a JSON object with a `type`). Returns null for anything it
          * doesn't recognise, so a bad message is ignored rather than crashing the viewer.
@@ -69,6 +104,17 @@ sealed interface OfficeEvent {
                     pageCount = obj.int("pages")?.takeIf { it > 0 },
                     sheets = (obj["sheets"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(),
                     activeSheet = obj.int("active") ?: 0,
+                    chapters = (obj["chapters"] as? JsonArray)?.mapNotNull { item ->
+                        val chapter = item as? JsonObject ?: return@mapNotNull null
+                        val label = chapter.string("label")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        Chapter(label.take(MAX_CHAPTER_LABEL), (chapter.int("level") ?: 0).coerceIn(0, MAX_CHAPTER_LEVEL))
+                    }.orEmpty(),
+                )
+                "location" -> Located(
+                    position = obj.string("cfi")?.takeIf { it.length <= MAX_POSITION_LENGTH } ?: return null,
+                    fraction = (obj.float("fraction") ?: 0f).coerceIn(0f, 1f),
+                    chapter = obj.int("chapter") ?: -1,
+                    turned = obj.bool("turned") ?: false,
                 )
                 "error" -> Failed(errorFor(obj.string("reason")))
                 "scroll" -> {
@@ -118,4 +164,7 @@ sealed interface OfficeCommand {
 
     /** Moves to the next (or previous) match. */
     data class Step(val forward: Boolean) : OfficeCommand
+
+    /** EPUB: opens chapter [index] of the chapter list. */
+    data class GoToChapter(val index: Int) : OfficeCommand
 }

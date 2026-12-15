@@ -14,13 +14,13 @@ import javax.inject.Singleton
 
 /**
  * Caden's library. The schema is exported to `app/schemas` so later versions can migrate it.
- * Version 2 (Phase 5) adds the folders granted in Browse.
+ * Version 2 (Phase 5) adds the folders granted in Browse; version 3 (Phase 6) the EPUB reading position.
  */
 @Database(
     entities = [RecentFile::class, GrantedFolder::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class CadenDatabase : RoomDatabase() {
     abstract fun recentFiles(): RecentFileDao

@@ -1,5 +1,5 @@
 /*
- * Shared by docx.html and sheet.html. Runs in Caden's locked-down WebView: no network, no storage,
+ * Shared by every viewer page (docx, sheet, slides, epub). Runs in Caden's locked-down WebView: no network, no storage,
  * no file access. The page gets its settings from the URL fragment (JSON, written by Kotlin) and the
  * file from /doc/current, and reports back through cadenHost.postMessage (JSON strings).
  */

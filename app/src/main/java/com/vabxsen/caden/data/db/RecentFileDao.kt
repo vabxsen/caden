@@ -13,9 +13,9 @@ interface RecentFileDao {
     @Query("SELECT * FROM recent_files WHERE inRecents = 1 ORDER BY lastOpenedAt DESC LIMIT :limit")
     fun recents(limit: Int): Flow<List<RecentFile>>
 
-    /** Every known file of one type, most recently opened first. */
-    @Query("SELECT * FROM recent_files WHERE type = :type ORDER BY lastOpenedAt DESC")
-    fun byType(type: FileKind): Flow<List<RecentFile>>
+    /** Every known file of these types, most recently opened first. */
+    @Query("SELECT * FROM recent_files WHERE type IN (:types) ORDER BY lastOpenedAt DESC")
+    fun byTypes(types: List<FileKind>): Flow<List<RecentFile>>
 
     @Query("SELECT * FROM recent_files WHERE starred = 1 ORDER BY lastOpenedAt DESC")
     fun starred(): Flow<List<RecentFile>>
@@ -66,6 +66,10 @@ interface RecentFileDao {
 
     @Query("UPDATE recent_files SET lastPage = :page, zoom = :zoom WHERE uri = :uri")
     suspend fun updateProgress(uri: String, page: Int, zoom: Float?)
+
+    /** An EPUB's place: [percent] read (0 to 100) and its [position] (an EPUB CFI). */
+    @Query("UPDATE recent_files SET lastPage = :percent, pageCount = 100, position = :position WHERE uri = :uri")
+    suspend fun updateBookPosition(uri: String, percent: Int, position: String)
 
     @Query("UPDATE recent_files SET starred = :starred WHERE uri = :uri")
     suspend fun setStarred(uri: String, starred: Boolean)

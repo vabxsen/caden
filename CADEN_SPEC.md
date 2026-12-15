@@ -424,7 +424,7 @@ Caden is done when it opens every supported file the user throws at it without c
 | Case | What Caden does |
 |---|---|
 | Corrupt or half-downloaded file | "This file looks damaged" + Open with another app |
-| Unsupported type (.doc, .xls, .pptx, others) | "Caden can't open this file yet" + Open with another app |
+| Unsupported type (.ppt, others) | "Caden can't open this file yet" + Open with another app |
 | Password-protected PDF | Password prompt where supported, otherwise a clear message |
 | Recent file deleted or permission lost | "No longer available" + Remove from Recents |
 | Huge file (over 300 MB) | Opens if possible, not copied to the inbox, user told it won't stay in Recents |

@@ -133,10 +133,12 @@ fun SearchScreen(
 private val FileKind.searchGroupRes: Int
     get() = when (this) {
         FileKind.PDF -> R.string.search_group_pdf
-        FileKind.DOCX -> R.string.search_group_word
-        FileKind.XLSX -> R.string.search_group_excel
+        FileKind.DOCX, FileKind.DOC -> R.string.search_group_word
+        FileKind.XLSX, FileKind.XLS -> R.string.search_group_excel
         FileKind.CSV -> R.string.search_group_csv
         FileKind.TXT -> R.string.search_group_text
+        FileKind.PPTX -> R.string.search_group_powerpoint
+        FileKind.EPUB -> R.string.search_group_epub
     }
 
 @Composable

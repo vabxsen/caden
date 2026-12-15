@@ -30,6 +30,13 @@ class TypeDetectorTest {
         assertEquals(FileKind.CSV, TypeDetector.kindForMime("text/csv"))
         assertEquals(FileKind.CSV, TypeDetector.kindForMime("text/comma-separated-values"))
         assertEquals(FileKind.TXT, TypeDetector.kindForMime("text/plain"))
+        assertEquals(FileKind.DOC, TypeDetector.kindForMime("application/msword"))
+        assertEquals(FileKind.XLS, TypeDetector.kindForMime("application/vnd.ms-excel"))
+        assertEquals(
+            FileKind.PPTX,
+            TypeDetector.kindForMime("application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+        )
+        assertEquals(FileKind.EPUB, TypeDetector.kindForMime("application/epub+zip"))
     }
 
     @Test
@@ -49,8 +56,8 @@ class TypeDetectorTest {
         assertNull(TypeDetector.kindForMime(null))
         assertNull(TypeDetector.kindForMime(""))
         assertNull(TypeDetector.kindForMime("application/octet-stream"))
-        assertNull(TypeDetector.kindForMime("application/msword"))
-        assertNull(TypeDetector.kindForMime("application/vnd.ms-excel"))
+        // Old PowerPoint files can't be opened.
+        assertNull(TypeDetector.kindForMime("application/vnd.ms-powerpoint"))
         assertNull(TypeDetector.kindForMime("*/*"))
     }
 
@@ -64,6 +71,10 @@ class TypeDetectorTest {
         assertEquals(FileKind.CSV, TypeDetector.kindForName("export.csv"))
         assertEquals(FileKind.TXT, TypeDetector.kindForName("notes.txt"))
         assertEquals(FileKind.PDF, TypeDetector.kindForName("archive.tar.pdf"))
+        assertEquals(FileKind.DOC, TypeDetector.kindForName("old.DOC"))
+        assertEquals(FileKind.XLS, TypeDetector.kindForName("old.xls"))
+        assertEquals(FileKind.PPTX, TypeDetector.kindForName("slides.pptx"))
+        assertEquals(FileKind.EPUB, TypeDetector.kindForName("novel.epub"))
     }
 
     @Test
@@ -71,8 +82,8 @@ class TypeDetectorTest {
         assertNull(TypeDetector.kindForName(null))
         assertNull(TypeDetector.kindForName("README"))
         assertNull(TypeDetector.kindForName("trailing."))
-        assertNull(TypeDetector.kindForName("old.doc"))
-        assertNull(TypeDetector.kindForName("slides.pptx"))
+        assertNull(TypeDetector.kindForName("old.ppt"))
+        assertNull(TypeDetector.kindForName("photo.jpg"))
         // A dot in a folder name is not an extension.
         assertNull(TypeDetector.kindForName("v1.pdf/file"))
     }
@@ -98,10 +109,35 @@ class TypeDetectorTest {
     }
 
     @Test
+    fun sniff_pptxAndEpubByZipContents() {
+        val pptx = zip("[Content_Types].xml", "_rels/.rels", "ppt/presentation.xml", "ppt/slides/slide1.xml")
+        assertEquals(FileKind.PPTX, TypeDetector.sniff(ByteArrayInputStream(pptx)))
+        // An EPUB starts with its "mimetype" file; one without it still has META-INF/container.xml.
+        val epub = zipWith("mimetype" to "application/epub+zip", "OEBPS/content.opf" to "<package/>")
+        assertEquals(FileKind.EPUB, TypeDetector.sniff(ByteArrayInputStream(epub)))
+        assertEquals(FileKind.EPUB, TypeDetector.sniff(ByteArrayInputStream(zip("META-INF/container.xml", "a.opf"))))
+    }
+
+    @Test
     fun sniff_otherZipsAreUnsupported() {
-        val pptx = zip("[Content_Types].xml", "ppt/presentation.xml")
-        assertNull(TypeDetector.sniff(ByteArrayInputStream(pptx)))
         assertNull(TypeDetector.sniff(ByteArrayInputStream(zip("photo.jpg"))))
+        // An OpenDocument file also starts with "mimetype", with another type in it.
+        val odt = zipWith("mimetype" to "application/vnd.oasis.opendocument.text", "content.xml" to "<x/>")
+        assertNull(TypeDetector.sniff(ByteArrayInputStream(odt)))
+    }
+
+    @Test
+    fun sniff_oldOfficeFilesByTheirStreams() {
+        val doc = CfbBuilder.build(mapOf("WordDocument" to ByteArray(600), "1Table" to ByteArray(80)))
+        val xls = CfbBuilder.build(mapOf("Workbook" to ByteArray(5000)))
+        val xls95 = CfbBuilder.build(mapOf("Book" to ByteArray(100)))
+        val ppt = CfbBuilder.build(mapOf("PowerPoint Document" to ByteArray(100), "Current User" to ByteArray(20)))
+        val lockedDocx = CfbBuilder.build(mapOf("EncryptionInfo" to ByteArray(8), "EncryptedPackage" to ByteArray(64)))
+        assertEquals(FileKind.DOC, TypeDetector.sniff(ByteArrayInputStream(doc)))
+        assertEquals(FileKind.XLS, TypeDetector.sniff(ByteArrayInputStream(xls)))
+        assertEquals(FileKind.XLS, TypeDetector.sniff(ByteArrayInputStream(xls95)))
+        assertNull(TypeDetector.sniff(ByteArrayInputStream(ppt)))
+        assertNull(TypeDetector.sniff(ByteArrayInputStream(lockedDocx)))
     }
 
     @Test
@@ -156,8 +192,33 @@ class TypeDetectorTest {
     }
 
     @Test
+    fun detect_extensionPicksTheGenerationWithinAFamily() {
+        assertEquals(FileKind.XLSX, TypeDetector.detect(listOf("application/vnd.ms-excel"), "book.xlsx") { null })
+        assertEquals(
+            FileKind.XLS,
+            TypeDetector.detect(listOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "old.xls") { null },
+        )
+        // Different families: the MIME type still wins.
+        assertEquals(FileKind.PDF, TypeDetector.detect(listOf("application/pdf"), "scan.xls") { null })
+    }
+
+    @Test
+    fun detect_wordFilesAreCheckedAgainstTheirBytes() {
+        val cfb = CfbBuilder.build(mapOf("WordDocument" to ByteArray(600)))
+        val docx = zip("word/document.xml")
+        // A .docx called .doc, and a .doc called .docx.
+        assertEquals(FileKind.DOCX, TypeDetector.detect(listOf("application/msword"), "renamed.doc") { ByteArrayInputStream(docx) })
+        assertEquals(FileKind.DOC, TypeDetector.detect(listOf(null), "renamed.docx") { ByteArrayInputStream(cfb) })
+        // Bytes that are neither keep the type from the name.
+        assertEquals(FileKind.DOC, TypeDetector.detect(listOf("application/msword"), "old.doc") { stream("ÐÏ") })
+        assertEquals(FileKind.DOCX, TypeDetector.detect(emptyList(), "cv.docx") { null })
+    }
+
+    @Test
     fun detect_unsupportedWhenNothingMatches() {
-        assertNull(TypeDetector.detect(listOf("application/msword"), "old.doc") { stream("ÐÏ") })
+        val ppt = CfbBuilder.build(mapOf("PowerPoint Document" to ByteArray(100)))
+        assertNull(TypeDetector.detect(listOf("application/vnd.ms-powerpoint"), "old.ppt") { ByteArrayInputStream(ppt) })
+        assertNull(TypeDetector.detect(listOf("application/octet-stream"), "attachment") { ByteArrayInputStream(ppt) })
         assertNull(TypeDetector.detect(emptyList(), null) { null })
     }
 
@@ -171,12 +232,14 @@ class TypeDetectorTest {
 
     private fun stream(text: String): InputStream = ByteArrayInputStream(text.toByteArray(Charsets.ISO_8859_1))
 
-    private fun zip(vararg names: String): ByteArray {
+    private fun zip(vararg names: String): ByteArray = zipWith(*names.map { it to "<x/>" }.toTypedArray())
+
+    private fun zipWith(vararg entries: Pair<String, String>): ByteArray {
         val bytes = ByteArrayOutputStream()
         ZipOutputStream(bytes).use { zip ->
-            names.forEach { name ->
+            entries.forEach { (name, content) ->
                 zip.putNextEntry(ZipEntry(name))
-                zip.write("<x/>".toByteArray())
+                zip.write(content.toByteArray())
                 zip.closeEntry()
             }
         }

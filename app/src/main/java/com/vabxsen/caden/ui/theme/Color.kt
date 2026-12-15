@@ -21,6 +21,11 @@ data class CadenColors(
     val onWord: Color,
     val excel: Color,
     val onExcel: Color,
+    /** PowerPoint and EPUB have no Home tile; these mark their rows and dots. */
+    val powerpoint: Color,
+    val onPowerpoint: Color,
+    val epub: Color,
+    val onEpub: Color,
     val other: Color,
     /** Spreadsheet "paper" from the spec: white cells, light header cells and a 1 px grid. */
     val paper: Color,
@@ -50,6 +55,10 @@ val CadenPalette = CadenColors(
     onWord = Color(0xFF0C1222),
     excel = Color(0xFF47DE9C),
     onExcel = Color(0xFF08170F),
+    powerpoint = Color(0xFFF5B547),
+    onPowerpoint = Color(0xFF1A1306),
+    epub = Color(0xFFB68CFF),
+    onEpub = Color(0xFF150E24),
     other = Color(0xFFC9CDD6),
     paper = Color(0xFFFFFFFF),
     paperHeader = Color(0xFFE3E7EF),

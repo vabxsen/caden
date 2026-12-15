@@ -30,6 +30,8 @@
     <string name="recent_empty">Files you open show up here</string>
     <!-- "Page 34 of 82" under a recent PDF -->
     <string name="recent_page_progress">Page %1$d of %2$d</string>
+    <string name="recent_slide_progress">Slide %1$d of %2$d</string>
+    <string name="recent_book_progress">%1$d%% read</string>
     <!-- Type list rows: "Yesterday · 2.4 MB" -->
     <string name="file_detail_with_size">%1$s · %2$s</string>
     <string name="time_just_now">Just now</string>
@@ -67,6 +69,8 @@
     <string name="search_group_excel">Excel</string>
     <string name="search_group_csv">CSV</string>
     <string name="search_group_text">Text</string>
+    <string name="search_group_powerpoint">PowerPoint</string>
+    <string name="search_group_epub">EPUB</string>
 
     <!-- Settings -->
     <string name="settings_about">About</string>
@@ -113,6 +117,12 @@
     <string name="viewer_more">More options</string>
     <string name="viewer_share">Share</string>
     <string name="viewer_open_with">Open with another app</string>
+    <string name="text_only_note">Showing text only</string>
+    <!-- EPUB controls -->
+    <string name="epub_chapters">Chapters</string>
+    <string name="epub_no_chapters">This book has no chapter list</string>
+    <string name="epub_progress">%1$d%%</string>
+    <string name="epub_progress_description">%1$d%% read</string>
     <string name="viewer_file_info">File info</string>
     <string name="viewer_loading">Opening file</string>
     <string name="viewer_page_pill">%1$d / %2$d</string>
@@ -150,12 +160,18 @@
     <string name="info_pages">Pages</string>
     <string name="info_sheets">Sheets</string>
     <string name="info_lines">Lines</string>
+    <string name="info_slides">Slides</string>
+    <string name="info_chapters">Chapters</string>
     <string name="info_unknown">Unknown</string>
     <string name="kind_pdf">PDF document</string>
     <string name="kind_docx">Word document</string>
     <string name="kind_xlsx">Excel spreadsheet</string>
     <string name="kind_csv">CSV file</string>
     <string name="kind_txt">Text file</string>
+    <string name="kind_doc">Word 97–2003 document</string>
+    <string name="kind_xls">Excel 97–2003 spreadsheet</string>
+    <string name="kind_pptx">PowerPoint presentation</string>
+    <string name="kind_epub">EPUB book</string>
 
     <!-- File errors -->
     <string name="error_not_found">This file is no longer available</string>

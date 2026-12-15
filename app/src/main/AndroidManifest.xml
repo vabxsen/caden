@@ -103,6 +103,12 @@
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="text/comma-separated-values" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="application/msword" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/epub+zip" />
+                <!-- Old PowerPoint can't be shown; Caden says so and offers "Open with another app". -->
+                <data android:mimeType="application/vnd.ms-powerpoint" />
             </intent-filter>
             <!-- Some apps send every file as octet-stream: Caden sniffs the bytes to decide. -->
             <intent-filter>
@@ -118,10 +124,14 @@
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/msword" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/epub+zip" />
             </intent-filter>
         </activity>
 
-        <!-- The Word and Excel WebView sends no usage metrics and makes no Safe Browsing checks. -->
+        <!-- The viewers' WebView sends no usage metrics and makes no Safe Browsing checks. -->
         <meta-data
             android:name="android.webkit.WebView.MetricsOptOut"
             android:value="true" />

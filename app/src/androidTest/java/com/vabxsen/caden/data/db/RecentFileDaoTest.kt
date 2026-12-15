@@ -66,7 +66,7 @@ class RecentFileDaoTest {
     fun upsert_replacesTheSameUri() = runTest {
         dao.upsert(file("a", 1))
         dao.upsert(file("a", 5).copy(displayName = "renamed.pdf"))
-        val all = dao.byType(FileKind.PDF).first()
+        val all = dao.byTypes(listOf(FileKind.PDF)).first()
         assertEquals(1, all.size)
         assertEquals("renamed.pdf", all.single().displayName)
         assertEquals(5L, all.single().lastOpenedAt)
@@ -77,7 +77,7 @@ class RecentFileDaoTest {
         dao.upsert(file("pdf", 1))
         dao.upsert(file("doc", 2, type = FileKind.DOCX, name = "doc.docx"))
         dao.upsert(file("xls", 3, type = FileKind.XLSX, name = "xls.xlsx"))
-        assertEquals(listOf("doc"), dao.byType(FileKind.DOCX).first().map { it.uri })
+        assertEquals(listOf("doc"), dao.byTypes(listOf(FileKind.DOCX)).first().map { it.uri })
     }
 
     @Test

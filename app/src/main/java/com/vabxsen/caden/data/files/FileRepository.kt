@@ -16,9 +16,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -148,6 +151,35 @@ class FileRepository @Inject constructor(
             FileResult.Success(copyToTemp(descriptor))
         } catch (_: IOException) {
             FileResult.Failure(FileError.Corrupt)
+        }
+    }
+
+    /**
+     * Maps [uri] read-only into memory, for old Office files, which are read in pieces from all over the file.
+     * Nothing is loaded until it is read, so large files cost no memory. The mapping stays valid after the
+     * descriptor is closed. Fails with [FileError.TooLarge] past [maxBytes].
+     */
+    suspend fun map(uri: Uri, maxBytes: Long): FileResult<ByteBuffer> = withContext(Dispatchers.IO) {
+        when (val opened = openSeekable(uri)) {
+            is FileResult.Failure -> opened
+            is FileResult.Success -> {
+                val file = opened.value
+                try {
+                    FileInputStream(file.descriptor.fileDescriptor).channel.use { channel ->
+                        val size = channel.size()
+                        if (size > maxBytes) {
+                            FileResult.Failure(FileError.TooLarge)
+                        } else {
+                            FileResult.Success(channel.map(FileChannel.MapMode.READ_ONLY, 0, size))
+                        }
+                    }
+                } catch (_: IOException) {
+                    FileResult.Failure(FileError.Corrupt)
+                } finally {
+                    file.descriptor.close()
+                    file.tempFile?.delete()
+                }
+            }
         }
     }
 

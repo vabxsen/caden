@@ -5,6 +5,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vabxsen.caden.data.ApplicationScope
+import com.vabxsen.caden.data.files.Cfb
+import com.vabxsen.caden.data.files.DocText
 import com.vabxsen.caden.data.files.FileError
 import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.data.files.FileRepository
@@ -15,6 +17,7 @@ import com.vabxsen.caden.data.library.RecordResult
 import com.vabxsen.caden.data.settings.PdfPageMode
 import com.vabxsen.caden.data.settings.PdfScrollDirection
 import com.vabxsen.caden.data.settings.SettingsRepository
+import com.vabxsen.caden.viewer.office.Chapter
 import com.vabxsen.caden.viewer.office.OfficeCommand
 import com.vabxsen.caden.viewer.office.OfficeEvent
 import com.vabxsen.caden.viewer.office.OfficeFormat
@@ -51,6 +54,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 /** What the viewer shows. */
 sealed interface ViewerContent {
@@ -72,9 +76,10 @@ sealed interface ViewerContent {
     data class PdfPassword(val wrong: Boolean = false, val checking: Boolean = false) : ViewerContent
 
     /**
-     * Word, Excel or CSV in the locked-down WebView. [ready] once the page has laid the file out; then
-     * Word has a [pageCount] and sheets have their tab names. [generation] goes up when the WebView has to
-     * be rebuilt (Android killed its renderer to free memory while Caden was in the background).
+     * Word, Excel, CSV, PowerPoint or EPUB in the locked-down WebView. [ready] once the page has laid the file
+     * out; then Word and PowerPoint have a [pageCount], sheets have their tab names, and a book its [chapters].
+     * [generation] goes up when the WebView has to be rebuilt (Android killed its renderer to free memory while
+     * Caden was in the background).
      */
     @Immutable
     data class Office(
@@ -85,11 +90,18 @@ sealed interface ViewerContent {
         val sheets: List<String> = emptyList(),
         val activeSheet: Int = 0,
         val generation: Int = 0,
+        /** EPUB: the table of contents, the entry being read (-1 before the first) and how far through (0 to 1). */
+        val chapters: List<Chapter> = emptyList(),
+        val chapter: Int = -1,
+        val bookProgress: Float? = null,
     ) : ViewerContent
 
-    /** A text file, decoded and split into lines. */
+    /**
+     * A text file, decoded and split into lines. [textOnly] for an old Word file, whose text is all Caden shows
+     * ("Showing text only").
+     */
     @Immutable
-    data class Text(val document: TextDocument) : ViewerContent
+    data class Text(val document: TextDocument, val textOnly: Boolean = false) : ViewerContent
 
     data class Failed(val error: FileError) : ViewerContent
 }
@@ -145,10 +157,10 @@ data class ViewerUiState(
 ) {
     val title: String? get() = file?.displayName?.takeIf { it.isNotBlank() } ?: libraryName
 
-    /** Search is offered once a Word, Excel, CSV, (non-empty) text file or searchable PDF is on screen. */
+    /** Search is offered once a Word, Excel, CSV, PowerPoint, (non-empty) text file or searchable PDF is on screen. */
     val searchable: Boolean
         get() = when (content) {
-            is ViewerContent.Office -> content.ready
+            is ViewerContent.Office -> content.ready && content.format != OfficeFormat.EPUB
             is ViewerContent.Text -> !content.document.isEmpty
             is ViewerContent.Pdf -> content.canSearch
             else -> false
@@ -197,6 +209,9 @@ class ViewerViewModel @Inject constructor(
     val pdfPage: StateFlow<Int?> = currentPage.asStateFlow()
     private val currentZoom = MutableStateFlow<Float?>(null)
     private val libraryUri = MutableStateFlow<String?>(null)
+
+    /** EPUB: where the reader is (CFI) and how far through, 0 to 100. Saved like a PDF's page. */
+    private val bookPosition = MutableStateFlow<Pair<String, Int>?>(null)
     private val searchQuery = MutableStateFlow("")
 
     private var started = false
@@ -211,6 +226,11 @@ class ViewerViewModel @Inject constructor(
             }
                 .debounce(PROGRESS_SAVE_DELAY_MS)
                 .collect { (uri, page, zoom) -> library.saveProgress(uri, page, zoom) }
+        }
+        viewModelScope.launch {
+            combine(libraryUri.filterNotNull(), bookPosition.filterNotNull()) { uri, place -> uri to place }
+                .debounce(PROGRESS_SAVE_DELAY_MS)
+                .collect { (uri, place) -> library.saveBookPosition(uri, place.second, place.first) }
         }
         viewModelScope.launch {
             settings.settings.collect { reader ->
@@ -253,6 +273,7 @@ class ViewerViewModel @Inject constructor(
             savedState.remove<Float>(KEY_TOP_FRACTION)
             savedState.remove<Float>(KEY_ZOOM)
             savedState.remove<Float>(KEY_PAN)
+            savedState.remove<String>(KEY_BOOK_POSITION)
         }
         viewModelScope.launch {
             when (val described = files.describe(uri, target.mimeHint)) {
@@ -262,8 +283,10 @@ class ViewerViewModel @Inject constructor(
                     _uiState.update { it.copy(file = file) }
                     if (freshOpen) {
                         library.find(file)?.let { entry ->
-                            entry.lastPage?.let { savedState[KEY_PAGE] = it }
+                            // An EPUB's lastPage is a percentage; its place is the CFI.
+                            if (entry.type != FileKind.EPUB) entry.lastPage?.let { savedState[KEY_PAGE] = it }
                             entry.zoom?.let { savedState[KEY_ZOOM] = it }
+                            entry.position?.let { savedState[KEY_BOOK_POSITION] = it }
                         }
                     }
                     // So paging doesn't write over the saved zoom with "none".
@@ -351,6 +374,15 @@ class ViewerViewModel @Inject constructor(
     /** The spreadsheet tab to show first: the last one shown (after process death), else the first. */
     fun activeSheet(): Int = savedState.get<Int>(KEY_SHEET) ?: 0
 
+    /** EPUB: where to open the book (an EPUB CFI): the spot read last, or null for the start. */
+    fun bookPosition(): String? = savedState.get<String>(KEY_BOOK_POSITION)
+
+    /** EPUB: opens chapter [index] from the chapter list. */
+    fun goToChapter(index: Int) {
+        val office = _uiState.value.content as? ViewerContent.Office ?: return
+        if (office.ready && index in office.chapters.indices) _officeCommands.trySend(OfficeCommand.GoToChapter(index))
+    }
+
     /**
      * Opens the file for the Word and Excel page. Blocking: the WebView calls it on its own loader thread.
      */
@@ -372,14 +404,23 @@ class ViewerViewModel @Inject constructor(
                             pageCount = event.pageCount,
                             sheets = event.sheets,
                             activeSheet = event.activeSheet,
+                            chapters = event.chapters,
                         ),
                     )
                 }
                 val file = _uiState.value.file
                 if (!recorded && file != null) {
                     recorded = true
-                    record(file, event.pageCount)
+                    // A book's progress is a percentage (see RecentFile.lastPage).
+                    record(file, if (office.format == OfficeFormat.EPUB) BOOK_PAGE_COUNT else event.pageCount)
                 }
+            }
+            is OfficeEvent.Located -> {
+                office ?: return
+                savedState[KEY_BOOK_POSITION] = event.position
+                val chapter = event.chapter.takeIf { it in office.chapters.indices } ?: -1
+                _uiState.update { it.copy(content = office.copy(chapter = chapter, bookProgress = event.fraction)) }
+                bookPosition.value = event.position to (event.fraction * BOOK_PAGE_COUNT).roundToInt()
             }
             is OfficeEvent.Failed -> fail(event.error)
             is OfficeEvent.Scrolled -> {
@@ -548,6 +589,7 @@ class ViewerViewModel @Inject constructor(
     /** Saves the page now (the viewer is leaving the screen). Runs on even if the viewer closes. */
     fun flushProgress() {
         val uri = libraryUri.value ?: return
+        bookPosition.value?.let { (position, percent) -> appScope.launch { library.saveBookPosition(uri, percent, position) } }
         val page = currentPage.value ?: return
         appScope.launch { library.saveProgress(uri, page) }
     }
@@ -604,9 +646,29 @@ class ViewerViewModel @Inject constructor(
         FileKind.PDF -> openPdf(file)
         FileKind.DOCX -> ViewerContent.Office(OfficeFormat.DOCX, kind.mimeTypes.first())
         FileKind.XLSX -> ViewerContent.Office(OfficeFormat.XLSX, kind.mimeTypes.first())
+        FileKind.XLS -> ViewerContent.Office(OfficeFormat.XLS, kind.mimeTypes.first())
         FileKind.CSV -> ViewerContent.Office(OfficeFormat.CSV, kind.mimeTypes.first())
+        FileKind.PPTX -> ViewerContent.Office(OfficeFormat.PPTX, kind.mimeTypes.first())
+        FileKind.EPUB -> ViewerContent.Office(OfficeFormat.EPUB, kind.mimeTypes.first())
         FileKind.TXT -> openText(file)
+        FileKind.DOC -> openDoc(file)
     }
+
+    /** An old Word file: its text only (see [DocText]). The file is mapped, not loaded, so size matters little. */
+    private suspend fun openDoc(file: OpenedFile): ViewerContent =
+        when (val mapped = files.map(file.uri, MAX_DOC_BYTES)) {
+            is FileResult.Failure -> ViewerContent.Failed(mapped.error)
+            is FileResult.Success -> withContext(Dispatchers.Default) {
+                val cfb = Cfb.parse(mapped.value) ?: return@withContext ViewerContent.Failed(FileError.Corrupt)
+                when (val extracted = DocText.extract(cfb)) {
+                    is FileResult.Failure -> ViewerContent.Failed(extracted.error)
+                    is FileResult.Success -> ViewerContent.Text(
+                        TextDocument.split(extracted.value.text, extracted.value.truncated, Charsets.UTF_16LE),
+                        textOnly = true,
+                    )
+                }
+            }
+        }
 
     private suspend fun openText(file: OpenedFile): ViewerContent =
         when (val read = files.readStart(file.uri, TextDocument.MAX_BYTES)) {
@@ -664,6 +726,13 @@ class ViewerViewModel @Inject constructor(
         const val KEY_DARK = "viewer_dark_page"
         const val KEY_ZOOM = "viewer_zoom"
         const val KEY_PAN = "viewer_pan"
+        const val KEY_BOOK_POSITION = "viewer_book_position"
+
+        /** A book's progress is kept as a percentage: "page" 0 to 100 of 100. */
+        const val BOOK_PAGE_COUNT = 100
+
+        /** Old Word files up to this size are read (they are mapped, so this is about address space). */
+        const val MAX_DOC_BYTES = 256L * 1024 * 1024
 
         /** PDF search stops after this many matches ("1000+"). */
         const val MAX_PDF_MATCHES = 1_000

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <!-- Nothing loads from outside the app. epub.js shows each chapter in a sandboxed frame (srcdoc, which
+         inherits this policy) and serves the book's own pictures, styles and fonts as blob: URLs. Scripts in
+         the book never run. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; media-src blob: data:; font-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+    <!-- Reflowing text needs no pinch zoom. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Book</title>
+    <link rel="stylesheet" href="viewer.css">
+</head>
+<body class="epub">
+    <div id="book"></div>
+    <script src="common.js"></script>
+    <script src="jszip.min.js"></script>
+    <script src="epub.min.js"></script>
+    <script src="epub.js"></script>
+</body>
+</html>

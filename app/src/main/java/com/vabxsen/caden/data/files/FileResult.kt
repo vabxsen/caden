@@ -11,10 +11,10 @@ sealed interface FileError {
     /** Truncated, half-downloaded or otherwise unreadable. */
     data object Corrupt : FileError
 
-    /** A PDF, Word or Excel file that needs a password. */
+    /** A PDF, Word, Excel or PowerPoint file that needs a password. */
     data object PasswordProtected : FileError
 
-    /** Not a type Caden opens (.doc, .xls, .pptx and others). */
+    /** Not a type Caden opens (.ppt and others), or an old file it can't read (Word 6 saved fast, say). */
     data object Unsupported : FileError
 
     /** Too big to open here. */
@@ -23,7 +23,7 @@ sealed interface FileError {
     /** The file read fine, but the viewer couldn't lay it out (the Word or Excel renderer crashed, say). */
     data object DisplayFailed : FileError
 
-    /** Word, Excel and CSV need Android System WebView, and this device has none that works. */
+    /** Word, Excel, CSV, PowerPoint and EPUB need Android System WebView, and this device has none that works. */
     data object WebViewUnavailable : FileError
 }
 

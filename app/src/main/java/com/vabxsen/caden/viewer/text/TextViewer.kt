@@ -1,5 +1,7 @@
 package com.vabxsen.caden.viewer.text
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -28,14 +30,22 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import com.vabxsen.caden.R
+import com.vabxsen.caden.ui.components.CadenButton
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
 import com.vabxsen.caden.viewer.ViewerSearch
 import com.vabxsen.caden.viewer.viewerInsets
 
 /**
+ * "Showing text only" above an old Word file's text, with [onOpenWith] to open it in an app that can show its
+ * layout (null when the file can't be handed to another app).
+ */
+internal class TextOnlyNote(val onOpenWith: (() -> Unit)?)
+
+/**
  * A text file: a lazy list of its lines, selectable, in Inter or (by choice) the system monospace font.
- * Search matches are orange boxes; the current one is stronger and scrolled into view.
+ * Search matches are orange boxes; the current one is stronger and scrolled into view. [textOnly] puts the
+ * "Showing text only" note first.
  */
 @Composable
 internal fun TextViewer(
@@ -43,6 +53,7 @@ internal fun TextViewer(
     monospace: Boolean,
     search: ViewerSearch,
     modifier: Modifier = Modifier,
+    textOnly: TextOnlyNote? = null,
 ) {
     val colors = CadenTheme.colors
     val layoutDirection = LocalLayoutDirection.current
@@ -50,16 +61,18 @@ internal fun TextViewer(
     val listState = rememberLazyListState()
     val style = if (monospace) CadenTheme.type.documentMono else CadenTheme.type.documentText
     val matches = search.textMatches
+    // List items before the first line.
+    val header = if (textOnly != null) 1 else 0
 
     // Bring the current match into view, unless its line is already fully on screen.
     LaunchedEffect(matches, search.current) {
         val match = matches?.matches?.getOrNull(search.current) ?: return@LaunchedEffect
         val info = listState.layoutInfo
-        val item = info.visibleItemsInfo.firstOrNull { it.index == match.line }
+        val item = info.visibleItemsInfo.firstOrNull { it.index == match.line + header }
         val onScreen = item != null &&
             item.offset >= info.viewportStartOffset + info.beforeContentPadding &&
             item.offset + item.size <= info.viewportEndOffset - info.afterContentPadding
-        if (!onScreen) listState.animateScrollToItem(match.line)
+        if (!onScreen) listState.animateScrollToItem(match.line + header)
     }
 
     if (document.isEmpty) {
@@ -93,6 +106,27 @@ internal fun TextViewer(
             ),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (textOnly != null) {
+                item(contentType = "note") {
+                    Column(
+                        modifier = Modifier.padding(bottom = CadenDimens.SectionGap),
+                        verticalArrangement = Arrangement.spacedBy(CadenDimens.LabelGap),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.text_only_note),
+                            style = CadenTheme.type.metadata,
+                            color = colors.textSecondary,
+                        )
+                        textOnly.onOpenWith?.let { openWith ->
+                            CadenButton(
+                                text = stringResource(R.string.viewer_open_with),
+                                onClick = openWith,
+                                icon = R.drawable.ic_open_external,
+                            )
+                        }
+                    }
+                }
+            }
             items(count = document.lines.size, contentType = { "line" }) { index ->
                 val line = document.lines[index]
                 val onLine = matches?.byLine?.get(index)

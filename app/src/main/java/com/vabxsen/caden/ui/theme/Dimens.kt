@@ -107,6 +107,9 @@ object CadenDimens {
     val SliderPageLabelWidth = 36.dp
     /** Thumbnails sheet: 3 columns, this far apart, with a 2 dp orange outline on the current page. */
     val ThumbnailGap = 12.dp
+
+    /** EPUB chapter list: each level of nesting is indented this much more. */
+    val ChapterIndent = 16.dp
     val ThumbnailOutline = 2.dp
     val ThumbnailLabelGap = 4.dp
 

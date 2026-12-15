@@ -59,6 +59,7 @@ import com.vabxsen.caden.ui.components.markerColor
 import com.vabxsen.caden.ui.library.SheetAction
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
+import com.vabxsen.caden.viewer.typeNameRes
 
 /** Settings: which app opens each file type, reading settings, Clear recents, and About. */
 @Composable
@@ -390,4 +391,6 @@ private val FileKind.defaultLabelRes: Int
         FileKind.XLSX -> R.string.default_kind_xlsx
         FileKind.CSV -> R.string.default_kind_csv
         FileKind.TXT -> R.string.default_kind_txt
+        // Not offered (see FileKind.defaultViewerKinds).
+        FileKind.DOC, FileKind.XLS, FileKind.PPTX, FileKind.EPUB -> typeNameRes
     }

@@ -305,11 +305,8 @@ class FolderRepository @Inject constructor(
         /** A scan this recent is reused when Search or a type list opens. */
         const val INDEX_FRESH_MS = 10_000L
 
-        /** By MIME type, else extension; a `.csv` labelled `text/plain` counts as CSV. No sniffing here. */
-        fun kindOf(mime: String?, name: String): FileKind? {
-            val fromMime = TypeDetector.kindForMime(mime)
-            val fromName = TypeDetector.kindForName(name)
-            return if (fromMime == FileKind.TXT && fromName == FileKind.CSV) FileKind.CSV else fromMime ?: fromName
-        }
+        /** By MIME type and extension, as when a file opens ([TypeDetector.combine]). No sniffing here. */
+        fun kindOf(mime: String?, name: String): FileKind? =
+            TypeDetector.combine(TypeDetector.kindForMime(mime), TypeDetector.kindForName(name))
     }
 }

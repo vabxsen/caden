@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <!-- Nothing loads from outside the app: scripts and styles come from Caden's own assets; pictures, video
+         and fonts inside the presentation are shown through blob: and data: URLs made in the page. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob: data:; font-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=5">
+    <title>Presentation</title>
+    <link rel="stylesheet" href="viewer.css">
+</head>
+<body class="slides">
+    <div id="deck"><div id="slides"></div></div>
+    <script src="common.js"></script>
+    <script src="jszip.min.js"></script>
+    <script src="pptx-renderer.min.js"></script>
+    <script src="slides.js"></script>
+</body>
+</html>

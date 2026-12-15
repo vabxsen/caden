@@ -85,8 +85,9 @@ class SearchViewModel @Inject constructor(
             val all = fromLibrary + fromFolders
             SearchUiState(
                 searched = text,
-                groups = FileKind.entries.mapNotNull { kind ->
-                    all.filter { it.kind == kind }.takeIf { it.isNotEmpty() }?.let { SearchGroup(kind, it) }
+                // Old Word and Excel files sit with the new ones.
+                groups = FileKind.entries.filter { it.group == it }.mapNotNull { kind ->
+                    all.filter { it.kind.group == kind }.takeIf { it.isNotEmpty() }?.let { SearchGroup(kind, it) }
                 },
                 indexing = !index.scanned,
             )

@@ -48,11 +48,11 @@ class TypeListViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<TypeListUiState> =
-        combine(library.byType(kind), folders.index, sort) { known, index, sortName ->
+        combine(library.byTypes(kind.members), folders.index, sort) { known, index, sortName ->
             val order = LibrarySort.entries.firstOrNull { it.name == sortName } ?: LibrarySort.RECENT
             // Files Caden has opened keep their library entry (star, progress); the rest come from the folders.
             val fromLibrary = known.map { it.toUi() }
-            val fromFolders = index.files.filter { it.kind == kind }.notIn(fromLibrary).map { it.toUi() }
+            val fromFolders = index.files.filter { it.kind.group == kind }.notIn(fromLibrary).map { it.toUi() }
             val files = (fromLibrary + fromFolders).sortedWith(order.comparator)
             TypeListUiState(kind, files, order, loaded = true)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TypeListUiState(kind))

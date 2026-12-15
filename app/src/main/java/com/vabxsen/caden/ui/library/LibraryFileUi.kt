@@ -19,7 +19,10 @@ data class LibraryFileUi(
     val kind: FileKind,
     val sizeBytes: Long?,
     val lastOpenedAt: Long,
-    /** One-based page for "Page 34 of 82", once a PDF has been read past its first page. */
+    /**
+     * One-based page for "Page 34 of 82" (or "Slide 3 of 12"), once a file has been read past its first page.
+     * For an EPUB, how far through it is, for "45% read".
+     */
     val progressPage: Int?,
     val pageCount: Int?,
     val starred: Boolean,
@@ -36,7 +39,7 @@ fun RecentFile.toUi(): LibraryFileUi = LibraryFileUi(
     kind = type,
     sizeBytes = sizeBytes,
     lastOpenedAt = lastOpenedAt,
-    progressPage = lastPage?.takeIf { it > 0 && pageCount != null }?.plus(1),
+    progressPage = lastPage?.takeIf { it > 0 && pageCount != null }?.let { if (type == FileKind.EPUB) it else it + 1 },
     pageCount = pageCount,
     starred = starred,
     inRecents = inRecents,
@@ -66,7 +69,7 @@ enum class LibrarySort(val comparator: Comparator<LibraryFileUi>) {
 
 /**
  * The line under a file's name: the folder it was found in (a granted-folder file not opened yet),
- * "Page 34 of 82" for a PDF with progress, otherwise when it was last opened ("Yesterday"), or changed
+ * "Page 34 of 82" for a file with progress ("Slide 3 of 12", "45% read"), otherwise when it was last opened ("Yesterday"), or changed
  * for a folder file. [withSize] adds the size ("Yesterday · 2.4 MB").
  */
 @Composable
@@ -77,8 +80,11 @@ fun libraryDetail(file: LibraryFileUi, withSize: Boolean = false): String {
         file.folderName != null -> file.folderName
         // A folder file whose provider gave no date: the size alone.
         file.lastOpenedAt <= 0L -> null
-        file.progressPage != null && file.pageCount != null ->
-            stringResource(R.string.recent_page_progress, file.progressPage, file.pageCount)
+        file.progressPage != null && file.pageCount != null -> when (file.kind) {
+            FileKind.EPUB -> stringResource(R.string.recent_book_progress, file.progressPage)
+            FileKind.PPTX -> stringResource(R.string.recent_slide_progress, file.progressPage, file.pageCount)
+            else -> stringResource(R.string.recent_page_progress, file.progressPage, file.pageCount)
+        }
         now - file.lastOpenedAt < DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.time_just_now)
         else -> DateUtils.getRelativeTimeSpanString(file.lastOpenedAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
     }

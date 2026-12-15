@@ -21,7 +21,10 @@ data class RecentFile(
     val sizeBytes: Long?,
     val lastOpenedAt: Long,
     val starred: Boolean = false,
-    /** Zero-based page under the middle of the screen when the file was last read. */
+    /**
+     * Zero-based page (or slide) under the middle of the screen when the file was last read. For an EPUB,
+     * which has no fixed pages, how far through the book it is, from 0 to 100, with [pageCount] 100.
+     */
     val lastPage: Int? = null,
     val pageCount: Int? = null,
     /** PDF zoom, from Phase 5. */
@@ -32,4 +35,6 @@ data class RecentFile(
     val sourceUri: String? = null,
     /** False once the user removes a starred file from Recents: it stays in Starred. */
     val inRecents: Boolean = true,
+    /** EPUB, from Phase 6: where the reader was, as an EPUB CFI (it holds across screen sizes). */
+    val position: String? = null,
 )

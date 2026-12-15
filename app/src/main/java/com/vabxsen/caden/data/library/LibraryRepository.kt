@@ -43,7 +43,7 @@ class LibraryRepository @Inject constructor(
 
     fun starred(): Flow<List<RecentFile>> = dao.starred()
 
-    fun byType(kind: FileKind): Flow<List<RecentFile>> = dao.byType(kind)
+    fun byTypes(kinds: List<FileKind>): Flow<List<RecentFile>> = dao.byTypes(kinds)
 
     fun observe(uri: String): Flow<RecentFile?> = dao.observe(uri)
 
@@ -100,6 +100,7 @@ class LibraryRepository @Inject constructor(
                 starred = match?.starred ?: false,
                 lastPage = match?.lastPage,
                 pageCount = pageCount ?: match?.pageCount,
+                position = match?.position,
             )
             val entry = when {
                 files.isInboxUri(file.uri) -> base.copy(isInboxCopy = true)
@@ -119,6 +120,11 @@ class LibraryRepository @Inject constructor(
 
     suspend fun saveProgress(uri: String, page: Int, zoom: Float? = null) {
         dao.updateProgress(uri, page, zoom)
+    }
+
+    /** An EPUB's place: how far through it is ([percent], 0 to 100) and exactly where ([position], a CFI). */
+    suspend fun saveBookPosition(uri: String, percent: Int, position: String) {
+        dao.updateBookPosition(uri, percent.coerceIn(0, 100), position)
     }
 
     /** Unstarring a file that was already removed from Recents forgets it completely. */

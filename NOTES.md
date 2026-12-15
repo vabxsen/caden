@@ -13,13 +13,18 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   warnings are the intentional Kotlin pin below. Checked on the emulator in airplane mode.
 - **Default viewer in Settings (added at the user's request, Dec 14, 2026): built.** Not in the spec's Settings
   list; see "Default viewer" below. 60 unit tests pass.
-- **Phase 5 (PDF extras, Browse, Search and Settings): built**, not committed yet. `assembleDebug`,
+- **Phase 5 (PDF extras, Browse, Search and Settings): built** and committed. `assembleDebug`,
   `assembleRelease`, `lint` and 75 unit tests pass. Checked on the Android 17 emulator: every PDF control,
   horizontal mode, the password prompt, a granted folder listing its files, Search and Settings.
 - **Spec change (Dec 13, 2026)**: at the user's request the spec gained 10 features (see "Added features" in
   `CADEN_SPEC.md`) and three phases: 6 More formats, 7 Reading extras, 8 Mark-up. Polish and release is now
   Phase 9. Phase 7 starts with a decision for the user (PDF library or built-in APIs only).
-- Next: Phase 6 (More formats), once Phase 5 passes on the phone.
+- **Phase 6 (More formats): built**, not committed yet. `assembleDebug`, `assembleRelease`, `lint` and 100
+  unit tests pass (new: the CFB reader, .doc text, and detection of the new types). Checked on the Android 17
+  emulator in airplane mode: .pptx, .xls (97 to 2003 and Excel 95), .doc (Word 97+, Word 95, a fast-saved
+  Russian Word 95 file) and EPUB 2 and 3 books open; .ppt, a DRM book and password-protected .doc and .xls
+  fail politely. Room is at v3 (`app/schemas/.../3.json`).
+- Next: Phase 7 (Reading extras), which starts with a decision for the user.
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -46,7 +51,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Word tile icon** is Lucide `text-align-justify` (3 lines); the mockup's glyph has 4 lines.
 - **Icons** are Lucide (ISC) as vector drawables, 2 dp stroke. Licence in `assets/licenses/`.
 - **Fonts** are the Google Fonts variable TTFs of Space Grotesk and Inter (OFL 1.1) in `res/font`; weights
-  are instances of the `wght` axis. Licences in `assets/licenses/` (licences screen comes in Phase 6).
+  are instances of the `wght` axis. Licences in `assets/licenses/`, listed on the licences screen.
 - **App icon**: adaptive icon with foreground and monochrome layers. The "C" is a real cut-out
   (evenOdd fill), and the orange fold is separated from the page by a thin gap so it also reads in the
   single-colour themed icon.
@@ -285,6 +290,62 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Licences screen** (Settings, About) was built now, since Settings needed it; the spec lists it again
   in Phase 9.
 
+## Phase 6 decisions
+- **New types**: Word 97 to 2003 (.doc), Excel 97 to 2003 (.xls), PowerPoint (.pptx) and EPUB. Old Word and Excel
+  files belong to the Word and Excel families: same tiles, type lists, Search groups and colours. PowerPoint and
+  EPUB get no Home tile (Home keeps its four) but have their own Search groups and two new colours, used only for
+  row bars and type dots (the user's choice, Dec 15, 2026): `powerpoint` #F5B547 (text on it #1A1306) and
+  `epub` #B68CFF (text on it #150E24).
+- **Detection**: within a family the file name picks the generation when the name and the MIME type disagree
+  (a `.doc` sent as the .docx type is a .doc). Word files are then checked against their first bytes: a ZIP is a
+  .docx and a CFB container a .doc, so misnamed files still open. A .docx saved with a password is a CFB file
+  holding an `EncryptedPackage`, so it gets the password message. Sniffing (octet-stream, no extension) reads
+  CFB stream names (`WordDocument` .doc; `Workbook` or `Book` .xls) and ZIP entries (`ppt/presentation.xml`
+  .pptx; `META-INF/container.xml` or an epub `mimetype` EPUB).
+- **Old PowerPoint (.ppt)** isn't shown: "Caden can't open this file yet" with "Open with another app". Caden
+  registers for it in "Open with" (VIEW only, not Share) so the user gets that answer rather than nothing.
+- **.doc text** comes from Caden's own reader, pure Kotlin with no library (`data/files/Cfb.kt` for the container,
+  `DocText.kt` for the text). Word 97 to 2003 files are read through their piece table; Word 6 and 95 files from
+  one run or, when fast-saved, their piece table, in the Windows code page of the file's language. Field codes
+  are dropped and their results kept; table cells become tabs and rows lines. Text stops at 5 million
+  characters. The file is memory-mapped (up to 256 MB), not read into memory. It shows in the text viewer
+  under "Showing text only" with "Open with another app", and Search works as for text files.
+- **.xls** goes to the SheetJS page like .xlsx. Files named .xls that are really HTML or tab-separated text (a
+  common export) are handed to SheetJS too instead of being called damaged.
+- **PowerPoint** uses pptx-renderer 1.4.0 (Apache-2.0), **rebuilt** with esbuild (`tools/viewer-libs/README.md`
+  has the exact steps): without `mtx-decompressor` (MPL-2.0), and sharing Caden's JSZip. Bundled with it:
+  Apache ECharts 6.1.0 (Apache-2.0), ZRender 6.1.0 (BSD-3-Clause), tslib 2.3.0 (0BSD). Slides are a vertical
+  list like Word pages, with the page pill, the gap and the shadow; only slides near the screen are kept
+  rendered, and pictures load as they come near for files over 8 MB. The library's recommended zip limits
+  apply (past them: "too large"). Links to outside media are blocked. Search uses the library's own search.
+- **EPUB** uses epub.js 0.3.93 (BSD-2-Clause), **rebuilt** the same way: sharing Caden's JSZip, without
+  `@xmldom/xmldom` and `localforage`, which a browser doesn't need. Bundled helpers (MIT, ISC) are listed on
+  the licences screen.
+  | File | Size | sha256 |
+  |---|---|---|
+  | `pptx-renderer.min.js` | 1,351,839 bytes | `05aa038a…c8dc8bbc` |
+  | `epub.min.js` | 162,995 bytes | `43a3c164…c33899d148` |
+- **Reading a book**: pages turn sideways, one at a time; a swipe or a tap in the outer quarter of either side
+  turns the page, a tap in the middle shows or hides the bars, and turning a page hides them. The bars lie over
+  the page, so the text never moves when they come and go. The bottom bar shows the current chapter and how
+  far through the book, then Chapters (a sheet with the book's own contents, nested entries indented, the
+  current one orange), Dark page and Share. The look follows Settings > Default PDF page mode: Normal is the
+  book's own styles on white paper, Dark page is light text on Caden's background with every text colour
+  forced. The moon button switches it for the open book.
+- **Book safety**: the book's scripts never run (epub.js `allowScriptedContent: false`, chapters in sandboxed
+  frames without `allow-scripts`, and the page's Content Security Policy). The book's pictures, styles and
+  fonts are served as `blob:` URLs; nothing loads from outside. Books with DRM (`rights.xml`, or encryption
+  other than font obfuscation) get "Caden can't open this file yet".
+- **Book progress** is saved as an EPUB CFI in a new `position` column (Room v3, auto-migration from v2), with
+  `lastPage` holding the percentage (0 to 100, `pageCount` 100), so Recents shows "N% read". The percentage
+  weighs each chapter file by its size, so it moves at roughly reading speed.
+- **The book frame is fixed to the screen** (`#book { position: fixed }`): found on the emulator, the page
+  around it has no height of its own, so an absolute frame came out 0 px tall and the book was blank.
+- **Settings > Default viewer** still lists the five original types; the new types have no sample file for the
+  check yet.
+- **Spec**: the edge-case table said .doc, .xls and .pptx were unsupported; Phase 6 supersedes that, so the row
+  now reads ".ppt and others".
+
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
@@ -320,4 +381,14 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   peaked around 660 MB while reading it (about 90 MB of live data once read). On a low-memory phone Android
   may kill the renderer first; Caden then says the file is too large and offers another app.
 - **Text search** misses a match that crosses the point where a very long line was split for display.
+- **.doc files show their main text only**: no pictures, layout, headers, footers, footnotes, comments or text
+  boxes. Word 6 and 95 files in Chinese, Japanese or Korean may show wrong characters (Caden reads them as
+  Western text).
+- **.xls files show values only**, like .xlsx: SheetJS CE reads no fonts or colours from them.
+- **PowerPoint**: slides are close to PowerPoint but not identical; SmartArt, charts and unusual effects may
+  differ. Compressed embedded fonts (rare) fall back to system fonts. Search highlights the whole text box that
+  holds a match, not the word.
+- **EPUB**: no search yet. The percentage is an estimate. When the layout changes (rotation, split screen) the
+  book re-anchors at the start of the page in the new layout, so the place can move back a page. Fixed-layout
+  (picture) books were not tested.
 - Viewing only; no editing in v1.

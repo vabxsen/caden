@@ -138,7 +138,7 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
             composable<TypeListRoute> { entry ->
                 TypeListScreen(
                     onBack = { entry.ifResumed { navController.popBackStack() } },
-                    onFindMore = { kind -> picker.open(kind.mimeTypes) },
+                    onFindMore = { kind -> picker.open(kind.members.flatMap { it.mimeTypes }) },
                     onOpen = openLibraryFile,
                     onMessage = showMessage,
                 )

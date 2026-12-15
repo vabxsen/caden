@@ -25,6 +25,7 @@ internal object DefaultViewerSamples {
         FileKind.DOCX -> word(text)
         FileKind.XLSX -> sheet(text)
         FileKind.PDF -> error("PDF samples are drawn by DefaultViewerRepository")
+        FileKind.DOC, FileKind.XLS, FileKind.PPTX, FileKind.EPUB -> error("$kind is not in FileKind.defaultViewerKinds")
     }
 
     /** The smallest Word file: one paragraph. */

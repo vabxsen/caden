@@ -148,3 +148,49 @@ table.grid td.hit {
 table.grid td.hit.cur {
   box-shadow: inset 0 0 0 999px var(--search-hit-current), inset 0 0 0 2px var(--accent);
 }
+
+/* ---- PowerPoint ---- */
+
+html:has(body.slides),
+body.slides {
+  overflow-x: hidden;
+}
+
+#deck {
+  box-sizing: border-box;
+  padding:
+    calc(var(--inset-top, 0px) + var(--page-gap, 12px))
+    var(--inset-right, 0px)
+    calc(var(--inset-bottom, 0px) + var(--page-gap, 12px))
+    var(--inset-left, 0px);
+}
+
+/* The renderer sizes each slide to the deck's width; Caden sets the gap and shadow, like Word pages. */
+#slides > [data-slide-index] {
+  margin: 0 auto var(--page-gap, 12px) !important;
+}
+
+#slides > [data-slide-index]:last-child {
+  margin-bottom: 0 !important;
+}
+
+#slides > [data-slide-index] > div {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* ---- EPUB ---- */
+
+html:has(body.epub),
+body.epub {
+  height: 100%;
+  overflow: hidden;
+  background: var(--book-background, var(--background));
+  /* Swipes turn pages; the browser itself must not scroll or zoom. */
+  touch-action: none;
+}
+
+/* Placed against the screen itself: the page around it has no height of its own (all it holds is this). */
+#book {
+  position: fixed;
+  overflow: hidden;
+}
