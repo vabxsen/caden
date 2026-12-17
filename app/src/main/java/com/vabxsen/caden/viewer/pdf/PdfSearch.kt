@@ -20,9 +20,12 @@ class PdfMatches(val matches: List<PdfMatch>) {
     val byPage: Map<Int, List<Int>> = matches.indices.groupBy { matches[it].page }
 }
 
-/** Where the viewer should move to: a page (slider, thumbnails, Jump to page) or a search match. */
+/** Where the viewer should move to: a page (slider, thumbnails, Jump to page), a link's spot or a search match. */
 sealed interface PdfJump {
     data class ToPage(val page: Int) : PdfJump
+
+    /** [y] points down page [page] (a link's or outline entry's destination); null for its top. */
+    data class ToPlace(val page: Int, val y: Float?) : PdfJump
 
     data class ToMatch(val match: PdfMatch) : PdfJump
 }

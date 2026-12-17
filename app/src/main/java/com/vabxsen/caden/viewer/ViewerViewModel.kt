@@ -1,5 +1,6 @@
 package com.vabxsen.caden.viewer
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -12,6 +13,8 @@ import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.data.files.FileRepository
 import com.vabxsen.caden.data.files.FileResult
 import com.vabxsen.caden.data.files.OpenedFile
+import com.vabxsen.caden.data.files.pdf.PdfNavigation
+import com.vabxsen.caden.data.files.pdf.PdfOutlineEntry
 import com.vabxsen.caden.data.library.LibraryRepository
 import com.vabxsen.caden.data.library.RecordResult
 import com.vabxsen.caden.data.settings.PdfPageMode
@@ -39,6 +42,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +56,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -60,12 +66,19 @@ import kotlin.math.roundToInt
 sealed interface ViewerContent {
     data object Loading : ViewerContent
 
-    /** A PDF ready to scroll. [canSearch] where the device can search its text. */
+    /**
+     * A PDF ready to scroll. [canSearch] where the device can search its text. [outline] once read (empty if the
+     * file has none); null while it is being read. [canPrint] unless it was opened with a password on a device
+     * that can't write it out without one.
+     */
     @Immutable
     data class Pdf(
         val loader: PdfPageLoader,
         val pageSizes: List<PageSize>,
         val canSearch: Boolean,
+        val outline: List<PdfOutlineEntry>? = null,
+        val canPrint: Boolean = true,
+        val locked: Boolean = false,
     ) : ViewerContent
 
     /**
@@ -90,7 +103,10 @@ sealed interface ViewerContent {
         val sheets: List<String> = emptyList(),
         val activeSheet: Int = 0,
         val generation: Int = 0,
-        /** EPUB: the table of contents, the entry being read (-1 before the first) and how far through (0 to 1). */
+        /**
+         * EPUB: the table of contents, the entry being read (-1 before the first) and how far through (0 to 1).
+         * Word: its headings and the one being read.
+         */
         val chapters: List<Chapter> = emptyList(),
         val chapter: Int = -1,
         val bookProgress: Float? = null,
@@ -131,6 +147,12 @@ data class ViewerSearch(
 enum class ViewerNotice {
     /** Borrowed from another app and over 300 MB: opened, but not kept in Recents. */
     TOO_LARGE_FOR_RECENTS,
+
+    /** Print was chosen, but the sheet is too big to print from Caden. */
+    TOO_LARGE_TO_PRINT,
+
+    /** Print was chosen, but the print service couldn't start. */
+    PRINT_FAILED,
 }
 
 @Immutable
@@ -152,6 +174,8 @@ data class ViewerUiState(
     val darkPage: Boolean = false,
     /** PDFs: one page per screen, swiping sideways (Settings). */
     val horizontal: Boolean = false,
+    /** PDFs: pages in pairs where the screen is wide enough (the More menu; kept for every file). */
+    val twoPages: Boolean = false,
     /** Settings, Keep screen on while reading. */
     val keepScreenOn: Boolean = false,
 ) {
@@ -240,6 +264,7 @@ class ViewerViewModel @Inject constructor(
                     it.copy(
                         darkPage = savedState.get<Boolean>(KEY_DARK) ?: false,
                         horizontal = reader.pdfScrollDirection == PdfScrollDirection.HORIZONTAL,
+                        twoPages = reader.pdfTwoPages,
                         keepScreenOn = reader.keepScreenOn,
                     )
                 }
@@ -346,6 +371,13 @@ class ViewerViewModel @Inject constructor(
         _pdfJumps.trySend(PdfJump.ToPage(page.coerceIn(0, pdf.pageSizes.size - 1)))
     }
 
+    /** Moves the PDF to [y] points down [page] (a link inside the document, an outline entry); null for its top. */
+    fun jumpToPlace(page: Int, y: Float?) {
+        val pdf = _uiState.value.content as? ViewerContent.Pdf ?: return
+        if (page !in pdf.pageSizes.indices) return
+        _pdfJumps.trySend(PdfJump.ToPlace(page, y))
+    }
+
     fun toggleDarkPage() {
         val dark = !_uiState.value.darkPage
         savedState[KEY_DARK] = dark
@@ -377,7 +409,58 @@ class ViewerViewModel @Inject constructor(
     /** EPUB: where to open the book (an EPUB CFI): the spot read last, or null for the start. */
     fun bookPosition(): String? = savedState.get<String>(KEY_BOOK_POSITION)
 
-    /** EPUB: opens chapter [index] from the chapter list. */
+    /**
+     * Print: writes the open PDF into the print service's file. The file is streamed as it is; a PDF opened with
+     * its password is written out without it (the print service can't open it otherwise).
+     */
+    suspend fun writePdfForPrint(destination: ParcelFileDescriptor): Boolean {
+        val pdf = _uiState.value.content as? ViewerContent.Pdf ?: return false
+        if (pdf.locked) return pdf.loader.document.writeUnlocked(destination)
+        val file = _uiState.value.file ?: return false
+        return withContext(Dispatchers.IO) {
+            when (val opened = files.openStreamBlocking(file.uri)) {
+                is FileResult.Failure -> false
+                is FileResult.Success -> try {
+                    opened.value.use { input ->
+                        // Doesn't take ownership of the descriptor: the print service closes it.
+                        FileOutputStream(destination.fileDescriptor).use { output ->
+                            val buffer = ByteArray(PRINT_COPY_BUFFER)
+                            while (true) {
+                                ensureActive()
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                    }
+                    true
+                } catch (_: IOException) {
+                    false
+                }
+            }
+        }
+    }
+
+    /** Print for Word and sheets: the page prints itself through its WebView. */
+    fun printOffice(jobName: String) {
+        val office = _uiState.value.content as? ViewerContent.Office ?: return
+        if (office.ready && (office.format == OfficeFormat.DOCX || office.format.sheet)) {
+            _officeCommands.trySend(OfficeCommand.Print(jobName))
+        }
+    }
+
+    /** Printing couldn't start: say why. */
+    fun onPrintFailed(tooLarge: Boolean) {
+        _notices.trySend(if (tooLarge) ViewerNotice.TOO_LARGE_TO_PRINT else ViewerNotice.PRINT_FAILED)
+    }
+
+    /** PDFs: pages in pairs, or one at a time again. Remembered for every PDF. */
+    fun toggleTwoPages() {
+        val on = !_uiState.value.twoPages
+        appScope.launch { settings.setPdfTwoPages(on) }
+    }
+
+    /** EPUB: opens chapter [index] from the chapter list. Word: scrolls to heading [index]. */
     fun goToChapter(index: Int) {
         val office = _uiState.value.content as? ViewerContent.Office ?: return
         if (office.ready && index in office.chapters.indices) _officeCommands.trySend(OfficeCommand.GoToChapter(index))
@@ -426,8 +509,16 @@ class ViewerViewModel @Inject constructor(
             is OfficeEvent.Scrolled -> {
                 onPageChanged(event.page)
                 onPositionChanged(ReadingPosition(event.topPage, event.fraction))
+                val heading = event.heading
+                if (office != null && heading != null && office.chapter != heading) {
+                    _uiState.update { state ->
+                        val current = state.content as? ViewerContent.Office ?: return@update state
+                        state.copy(content = current.copy(chapter = heading.takeIf { it in current.chapters.indices } ?: -1))
+                    }
+                }
             }
             is OfficeEvent.SheetShown -> showSheet(event.index, tellPage = false)
+            is OfficeEvent.PrintFailed -> onPrintFailed(event.tooLarge)
             is OfficeEvent.SearchResult -> _uiState.update {
                 if (!it.search.open || it.search.query.isEmpty()) {
                     it
@@ -704,7 +795,35 @@ class ViewerViewModel @Inject constructor(
                     return ViewerContent.Loading
                 }
                 val pdfLoader = PdfPageLoader(document).also { loader = it }
-                ViewerContent.Pdf(pdfLoader, document.pageSizes, document.canSearch)
+                readNavigation(file, password, pdfLoader)
+                ViewerContent.Pdf(
+                    loader = pdfLoader,
+                    pageSizes = document.pageSizes,
+                    canSearch = document.canSearch,
+                    canPrint = password == null || document.canWriteUnlocked,
+                    locked = password != null,
+                )
+            }
+        }
+    }
+
+    /**
+     * Opens Caden's own reader of the PDF's outline and links (Android has no outline API) once the PDF shows,
+     * then reads the outline. [password] is used for this and not kept.
+     */
+    private fun readNavigation(file: OpenedFile, password: String?, pdfLoader: PdfPageLoader) {
+        viewModelScope.launch {
+            val navigation = when (val mapped = files.map(file.uri, MAX_NAVIGATION_BYTES)) {
+                is FileResult.Failure -> null
+                is FileResult.Success -> withContext(Dispatchers.IO) {
+                    PdfNavigation.open(mapped.value, password, pdfLoader.pageCount)
+                }
+            }
+            pdfLoader.navigation = navigation
+            val outline = navigation?.let { withContext(Dispatchers.IO) { it.outline() } }.orEmpty()
+            _uiState.update { state ->
+                val pdf = state.content as? ViewerContent.Pdf
+                if (pdf?.loader === pdfLoader) state.copy(content = pdf.copy(outline = outline)) else state
             }
         }
     }
@@ -733,6 +852,15 @@ class ViewerViewModel @Inject constructor(
 
         /** Old Word files up to this size are read (they are mapped, so this is about address space). */
         const val MAX_DOC_BYTES = 256L * 1024 * 1024
+
+        /**
+         * PDFs up to this size get an outline and Caden's own link reading. The file is mapped, not loaded, so this
+         * is about address space (32-bit phones have little).
+         */
+        const val MAX_NAVIGATION_BYTES = 512L * 1024 * 1024
+
+        /** Bytes copied at a time when streaming a PDF to the print service. */
+        private const val PRINT_COPY_BUFFER = 64 * 1024
 
         /** PDF search stops after this many matches ("1000+"). */
         const val MAX_PDF_MATCHES = 1_000

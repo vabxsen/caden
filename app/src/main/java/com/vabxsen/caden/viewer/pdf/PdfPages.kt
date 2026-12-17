@@ -1,5 +1,6 @@
 package com.vabxsen.caden.viewer.pdf
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,9 +22,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -42,16 +46,22 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.zIndex
 import com.vabxsen.caden.R
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
@@ -97,9 +107,15 @@ data class PdfLook(
  * bitmap exists (a `surface` placeholder until then), with a "34 / 82" pill while scrolling.
  * Pinch zooms from 1× to 5×; double-tap toggles 1× and 2.5× around the tap; zoomed pages pan sideways.
  *
+ * Where the device has Android's newer PDF APIs, a long press selects a word (handles then move either end,
+ * and a bar offers Copy) and screen readers get each page's text. A tap on a link follows it.
+ *
+ * @param twoPages pages in pairs, the first on its own (see [PdfSpreads]); each row is then one list item.
  * @param chromeVisible whether the top bar is showing; the pill sits under it.
  * @param bottomControls height of the PDF controls, so the last page can scroll clear of them.
  * @param onTap a single tap on a page (shows or hides the top bar and controls).
+ * @param onLink a link was tapped.
+ * @param onCopy Copy was pressed on a selection.
  */
 @OptIn(FlowPreview::class)
 @Composable
@@ -108,17 +124,30 @@ fun PdfPages(
     pageSizes: List<PageSize>,
     hooks: PdfHooks,
     look: PdfLook,
+    twoPages: Boolean,
     chromeVisible: Boolean,
     bottomControls: Dp,
     onTap: () -> Unit,
+    onLink: (PdfLinkTarget) -> Unit,
+    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val currentOnLink by rememberUpdatedState(onLink)
+    val selection = remember(loader) { PdfSelectionState(loader) }
+    val spots = remember { PdfPageSpots() }
+    val gestureArea = remember { CoordinatesRef() }
+    val overlay = remember { CoordinatesRef() }
+    val withText = rememberAccessibilityOn()
+    LaunchedEffect(selection) { selection.run() }
+    BackHandler(enabled = selection.selection != null) { selection.clear() }
     val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
     val currentOnTap by rememberUpdatedState(onTap)
     val currentHooks by rememberUpdatedState(hooks)
     val pageCount = pageSizes.size
+    val spreads = remember(pageCount, twoPages) { PdfSpreads(pageCount, twoPages) }
 
     val insets = viewerInsets()
     val topInset = insets.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
@@ -135,27 +164,52 @@ fun PdfPages(
         ListZoomState(zoom, panFraction)
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onPlaced { overlay.coordinates = it },
+    ) {
         val viewportWidth = constraints.maxWidth
         val viewportHeight = constraints.maxHeight
         SideEffect { zoomState.onViewportWidth(viewportWidth) }
         // Pages fill the width between the insets; at 1× bitmaps render at exactly that many pixels.
         val startInsetPx = with(density) { startInset.roundToPx() }
         val pageWidthPx = viewportWidth - startInsetPx - with(density) { endInset.roundToPx() }
+        // In pairs, each page gets half the width, less half the gap between them.
+        val gapPx = with(density) { CadenDimens.PageGap.roundToPx() }
+        val slotWidthPx = if (spreads.paired) ((pageWidthPx - gapPx) / 2).coerceAtLeast(1) else pageWidthPx
+        val slotWidth = with(density) { slotWidthPx.toDp() }
+        // Where a page starts across its row (pairs sit side by side; a page on its own is centred).
+        val pageLeft: (Int) -> Int = { page ->
+            val row = spreads.pages(spreads.spreadOf(page))
+            when {
+                !spreads.paired -> 0
+                row.first == row.last -> (pageWidthPx - slotWidthPx) / 2
+                page == row.first -> 0
+                else -> slotWidthPx + gapPx
+            }
+        }
+        val rowHeight: (Int) -> Float = { spread -> spreads.pages(spread).maxOf { slotWidthPx / pageSizes[it].aspectRatio } }
 
         // Not rememberSaveable: a saved pixel offset is wrong once the width changes. The view model
         // keeps the position as page + fraction instead, which fits any width. The viewer survives
         // rotation and window resizes, so the state is rebuilt from that position when the width changes.
-        val listState = remember(pageWidthPx) {
+        val listState = remember(pageWidthPx, spreads) {
             val position = hooks.readingPosition()
-            val page = position.page.coerceIn(0, pageCount - 1)
-            val pageHeightPx = pageWidthPx / pageSizes[page].aspectRatio
+            val spread = spreads.spreadOf(position.page)
             LazyListState(
-                firstVisibleItemIndex = page,
-                firstVisibleItemScrollOffset = (position.offsetFraction * pageHeightPx).roundToInt(),
+                firstVisibleItemIndex = spread,
+                firstVisibleItemScrollOffset = (position.offsetFraction * rowHeight(spread)).roundToInt(),
             )
         }
-        val currentPage by remember(listState) { derivedStateOf { listState.centerItemIndex() } }
+        val currentPage by remember(listState, spreads) {
+            derivedStateOf {
+                val item = listState.centerItemIndex()
+                // At the very end a pair counts as its second page, so the last page reads as reached.
+                if (!listState.canScrollForward) spreads.pages(item).last else spreads.firstPage(item)
+            }
+        }
 
         LaunchedEffect(currentPage) { currentHooks.onPageChanged(currentPage) }
 
@@ -164,7 +218,7 @@ fun PdfPages(
                 .collect { (index, offset) ->
                     val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size
                     if (size != null && size > 0) {
-                        currentHooks.onPositionChanged(ReadingPosition(index, offset.toFloat() / size))
+                        currentHooks.onPositionChanged(ReadingPosition(spreads.firstPage(index), offset.toFloat() / size))
                     }
                 }
         }
@@ -183,31 +237,43 @@ fun PdfPages(
                 .debounce(PdfZoomLevels.SETTLE_MS)
                 .collect { (zoom, pan) -> currentHooks.onZoomChanged(zoom, pan) }
         }
-        val renderWidth = (pageWidthPx * renderZoom).roundToInt()
+        val renderWidth = (slotWidthPx * renderZoom).roundToInt()
 
-        LaunchedEffect(loader, listState, renderWidth) {
-            snapshotFlow { listState.visiblePages() to currentPage }
+        LaunchedEffect(loader, listState, renderWidth, withText) {
+            snapshotFlow { spreads.pagesIn(listState.visibleItems()) to currentPage }
                 .distinctUntilChanged()
-                .collectLatest { (visible, center) -> loader.renderWindow(visible, center) { renderWidth } }
+                .collectLatest { (visible, center) -> loader.renderWindow(visible, center, withText) { renderWidth } }
         }
 
         LaunchedEffect(listState, hooks.jumps) {
             hooks.jumps.collect { jump ->
+                // The Copy bar is placed once things stop moving; a jump moves pages without that, so it clears.
+                selection.clear()
                 when (jump) {
-                    is PdfJump.ToPage -> listState.scrollToItem(jump.page.coerceIn(0, pageCount - 1))
+                    is PdfJump.ToPage -> listState.scrollToItem(spreads.spreadOf(jump.page))
+                    is PdfJump.ToPlace -> {
+                        val page = jump.page.coerceIn(0, pageCount - 1)
+                        listState.scrollToItem(spreads.spreadOf(page))
+                        val size = pageSizes[page]
+                        val y = jump.y
+                        if (size.height > 0 && y != null && y > 0f) {
+                            // The spot goes just under the top bar, where the page itself would start.
+                            listState.scrollBy(y.coerceAtMost(size.height.toFloat()) / size.height * slotWidthPx / size.aspectRatio)
+                        }
+                    }
                     is PdfJump.ToMatch -> {
                         val page = jump.match.page.coerceIn(0, pageCount - 1)
-                        listState.scrollToItem(page)
+                        listState.scrollToItem(spreads.spreadOf(page))
                         val box = jump.match.boxes.firstOrNull() ?: return@collect
                         val size = pageSizes[page]
                         if (size.width <= 0 || size.height <= 0) return@collect
                         // Put the match a third of the way down the space under the top bar.
-                        val itemHeight = pageWidthPx / size.aspectRatio
+                        val itemHeight = slotWidthPx / size.aspectRatio
                         val zoom = zoomState.zoom
                         val visibleHeight = (viewportHeight - topPaddingPx) / zoom
                         listState.scrollBy(box.top / size.height * itemHeight - visibleHeight / 3f)
                         if (zoom > PdfZoomLevels.MIN) {
-                            zoomState.centreOn(startInsetPx + box.centerX() / size.width * pageWidthPx)
+                            zoomState.centreOn(startInsetPx + pageLeft(page) + box.centerX() / size.width * slotWidthPx)
                         }
                     }
                 }
@@ -243,7 +309,18 @@ fun PdfPages(
                 .scrollable(panState, Orientation.Horizontal, enabled = zoomState.zoom > PdfZoomLevels.MIN)
                 .pointerInput(listState) {
                     detectTapGestures(
-                        onTap = { currentOnTap() },
+                        onTap = { position ->
+                            if (selection.selection != null) {
+                                selection.clear()
+                            } else {
+                                scope.tapPage(loader, spots, gestureArea, position, CadenDimens.LinkTouchSlop.toPx(), currentOnLink, currentOnTap)
+                            }
+                        },
+                        onLongPress = { position ->
+                            if (selectAt(loader, selection, spots, gestureArea, position)) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        },
                         // These gesture modifiers sit outside the zoom layer, so positions are screen pixels.
                         onDoubleTap = { focus ->
                             scope.launch {
@@ -261,19 +338,64 @@ fun PdfPages(
                         },
                     )
                 }
+                // The same layout node as the gestures above, so tap positions can be turned into page points.
+                .onPlaced { gestureArea.coordinates = it }
                 .zoomedList(zoomState),
         ) {
-            items(count = pageCount, key = { it }, contentType = { "page" }) { index ->
-                PdfPage(
-                    loader = loader,
-                    index = index,
-                    pageCount = pageCount,
-                    widthPx = renderWidth,
-                    size = pageSizes[index],
-                    look = look,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (!spreads.paired) {
+                items(count = pageCount, key = { it }, contentType = { "page" }) { index ->
+                    PdfPage(
+                        loader = loader,
+                        index = index,
+                        pageCount = pageCount,
+                        widthPx = renderWidth,
+                        size = pageSizes[index],
+                        look = look,
+                        modifier = Modifier.fillMaxWidth(),
+                        spots = spots,
+                        selection = selection,
+                        zoom = zoomState.zoom,
+                    )
+                }
+            } else {
+                items(count = spreads.count, key = { it }, contentType = { "pair" }) { spread ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(CadenDimens.PageGap, Alignment.CenterHorizontally),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        for (index in spreads.pages(spread)) {
+                            PdfPage(
+                                loader = loader,
+                                index = index,
+                                pageCount = pageCount,
+                                widthPx = renderWidth,
+                                size = pageSizes[index],
+                                look = look,
+                                modifier = Modifier.width(slotWidth),
+                                spots = spots,
+                                selection = selection,
+                                zoom = zoomState.zoom,
+                            )
+                        }
+                    }
+                }
             }
+        }
+
+        val selected = selection.selection
+        val moving = listState.isScrollInProgress || zoomState.gestureActive || selection.dragging
+        val selectedRect = overlay.coordinates?.takeIf { selected != null && !moving && spots.isPlaced(selected.page) }
+            ?.let { spots.boxIn(it, selected!!.page, selected.bounds) }
+        if (selected != null && selectedRect != null) {
+            SelectionToolbar(
+                rect = selectedRect,
+                topLimit = topPaddingPx,
+                onCopy = {
+                    onCopy(selected.text)
+                    selection.clear()
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         var pillVisible by remember { mutableStateOf(true) }
@@ -320,7 +442,11 @@ private class ZoomedPadding(
         if (layoutDirection == LayoutDirection.Ltr) end else start
 }
 
-/** One page: its bitmap (or a placeholder), dark page mode and search highlights. */
+/**
+ * One page: its bitmap (or a placeholder), dark page mode, search highlights and selected text with its handles.
+ * Screen readers get "Page 3 of 10" and, once read, the page's text. [spots] learns where the page is drawn;
+ * [zoom] is how much larger than laid out it is drawn (the handles stay the same size on screen).
+ */
 @Composable
 internal fun PdfPage(
     loader: PdfPageLoader,
@@ -330,20 +456,47 @@ internal fun PdfPage(
     size: PageSize,
     look: PdfLook,
     modifier: Modifier = Modifier,
+    spots: PdfPageSpots? = null,
+    selection: PdfSelectionState? = null,
+    zoom: Float = 1f,
 ) {
     val colors = CadenTheme.colors
     val bitmap = loader.bitmap(index, widthPx)
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
     val filter: ColorFilter? = remember(look.darkPage, colors) {
         // Paper goes to `surface`, a step lighter than the gaps between pages, so page edges stay visible.
-        if (look.darkPage) darkPageFilter(paper = colors.surface, ink = colors.textPrimary) else null
+        if (look.darkPage) darkPageFilter(paper = colors.darkPage.surface, ink = colors.darkPage.textPrimary) else null
     }
     val highlights = remember(look.matches, look.currentMatch, index) { look.matches.highlightsFor(index, look.currentMatch) }
     val description = stringResource(R.string.viewer_page_description, index + 1, pageCount)
+    val pageText = loader.text(index)
+    val selected = selection?.selection?.takeIf { it.page == index }
+    val placed = remember { CoordinatesRef() }
+    DisposableEffect(spots, index) {
+        onDispose { spots?.forget(index, placed.coordinates) }
+    }
     Box(
         modifier = modifier
+            // Handles hang below the text, over the next page: this page is drawn above it while it has them.
+            .zIndex(if (selected != null) 1f else 0f)
             .aspectRatio(size.aspectRatio)
-            .semantics { contentDescription = description }
+            .then(
+                if (spots == null) {
+                    Modifier
+                } else {
+                    Modifier.onPlaced {
+                        placed.coordinates = it
+                        spots.place(index, it, size)
+                    }
+                },
+            )
+            .semantics {
+                if (pageText.isNullOrBlank()) {
+                    contentDescription = description
+                } else {
+                    text = AnnotatedString("$description\n$pageText")
+                }
+            }
             .drawBehind {
                 if (image == null) {
                     drawRect(colors.surface)
@@ -359,17 +512,22 @@ internal fun PdfPage(
                 if (highlights != null) {
                     drawHighlights(highlights, size.width, hit = colors.searchHit, current = colors.searchHitCurrent)
                 }
+                if (selected != null) drawSelection(selected, size.width, colors.selection)
             },
-    )
+    ) {
+        if (selected != null && selection != null) {
+            SelectionHandles(selected, selection, size.width, zoom, Modifier.matchParentSize())
+        }
+    }
 }
 
-/** Indices of the pages on screen. */
-private fun LazyListState.visiblePages(): IntRange {
+/** Indices of the list items (pages, or pairs of pages) on screen. */
+private fun LazyListState.visibleItems(): IntRange {
     val items = layoutInfo.visibleItemsInfo
     return if (items.isEmpty()) IntRange.EMPTY else items.first().index..items.last().index
 }
 
-/** The page under the middle of the screen (the first or last page at either end of the list). */
+/** The item under the middle of the screen (the first or last one at either end of the list). */
 private fun LazyListState.centerItemIndex(): Int {
     val info = layoutInfo
     val items = info.visibleItemsInfo

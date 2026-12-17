@@ -1,6 +1,7 @@
 package com.vabxsen.caden.viewer
 
 import android.content.ContentResolver
+import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -47,26 +48,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import android.os.ParcelFileDescriptor
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.OpenedFile
+import com.vabxsen.caden.data.files.pdf.PdfOutlineEntry
 import com.vabxsen.caden.ui.components.CadenButton
+import com.vabxsen.caden.ui.components.CadenDialog
 import com.vabxsen.caden.ui.components.CadenSnackbarHost
 import com.vabxsen.caden.ui.components.SectionLabel
 import com.vabxsen.caden.ui.components.showReplacing
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
 import com.vabxsen.caden.ui.theme.CadenTheme
-import com.vabxsen.caden.viewer.office.ChaptersSheet
 import com.vabxsen.caden.viewer.office.EpubBook
 import com.vabxsen.caden.viewer.office.EpubControls
 import com.vabxsen.caden.viewer.office.OfficeFormat
@@ -74,9 +81,11 @@ import com.vabxsen.caden.viewer.office.OfficeHooks
 import com.vabxsen.caden.viewer.office.Spreadsheet
 import com.vabxsen.caden.viewer.office.WordDocument
 import com.vabxsen.caden.viewer.pdf.JumpToPageDialog
+import com.vabxsen.caden.viewer.pdf.PageSize
 import com.vabxsen.caden.viewer.pdf.PdfControls
 import com.vabxsen.caden.viewer.pdf.PdfControlsHeight
 import com.vabxsen.caden.viewer.pdf.PdfHooks
+import com.vabxsen.caden.viewer.pdf.PdfLinkTarget
 import com.vabxsen.caden.viewer.pdf.PdfLook
 import com.vabxsen.caden.viewer.pdf.PdfPager
 import com.vabxsen.caden.viewer.pdf.PdfPages
@@ -96,6 +105,7 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
         ViewerCallbacks(
             onBack = onBack,
             onJumpToPage = viewModel::jumpToPage,
+            onGoToPlace = viewModel::jumpToPlace,
             onToggleDark = viewModel::toggleDarkPage,
             onSubmitPassword = viewModel::submitPassword,
             onToggleStar = viewModel::toggleStar,
@@ -106,6 +116,10 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
             onSearchStep = viewModel::stepSearch,
             onToggleMonospace = viewModel::toggleMonospace,
             onGoToChapter = viewModel::goToChapter,
+            onToggleTwoPages = viewModel::toggleTwoPages,
+            onWritePdfForPrint = viewModel::writePdfForPrint,
+            onPrintOffice = viewModel::printOffice,
+            onPrintFailed = viewModel::onPrintFailed,
         )
     }
     val pdfHooks = remember(viewModel) {
@@ -143,6 +157,7 @@ fun ViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit) {
 private class ViewerCallbacks(
     val onBack: () -> Unit,
     val onJumpToPage: (Int) -> Unit,
+    val onGoToPlace: (page: Int, y: Float?) -> Unit,
     val onToggleDark: () -> Unit,
     val onSubmitPassword: (String) -> Unit,
     val onToggleStar: () -> Unit,
@@ -153,6 +168,10 @@ private class ViewerCallbacks(
     val onSearchStep: (Boolean) -> Unit,
     val onToggleMonospace: () -> Unit,
     val onGoToChapter: (Int) -> Unit,
+    val onToggleTwoPages: () -> Unit,
+    val onWritePdfForPrint: suspend (ParcelFileDescriptor) -> Boolean,
+    val onPrintOffice: (jobName: String) -> Unit,
+    val onPrintFailed: (tooLarge: Boolean) -> Unit,
 )
 
 @Composable
@@ -169,23 +188,32 @@ private fun ViewerContentScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val tooLargeMessage = stringResource(R.string.viewer_too_large_for_recents)
+    val tooLargeToPrint = stringResource(R.string.viewer_print_too_large)
+    val printFailed = stringResource(R.string.viewer_print_failed)
     LaunchedEffect(notices) {
         notices.collect { notice ->
-            when (notice) {
-                ViewerNotice.TOO_LARGE_FOR_RECENTS -> snackbarHostState.showReplacing(scope, tooLargeMessage)
+            val message = when (notice) {
+                ViewerNotice.TOO_LARGE_FOR_RECENTS -> tooLargeMessage
+                ViewerNotice.TOO_LARGE_TO_PRINT -> tooLargeToPrint
+                ViewerNotice.PRINT_FAILED -> printFailed
             }
+            snackbarHostState.showReplacing(scope, message)
         }
     }
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showThumbnails by rememberSaveable { mutableStateOf(false) }
     var showJump by rememberSaveable { mutableStateOf(false) }
-    var showChapters by rememberSaveable { mutableStateOf(false) }
+    var showContents by rememberSaveable { mutableStateOf(false) }
 
     val file = state.file
     val content = state.content
     val book = content as? ViewerContent.Office
     val isBook = book?.format == OfficeFormat.EPUB
+    val isWord = book?.format == OfficeFormat.DOCX && book.ready
+    // Pages in pairs need room: landscape, or a window at least 600 dp wide (a tablet, a foldable opened up).
+    val wideWindow = rememberWideWindow()
+    val twoPages = state.twoPages && wideWindow && content is ViewerContent.Pdf && content.pageSizes.size > 1
     // Tapping hides the bar only while reading pages (PDF, Word, PowerPoint and books); search always keeps it.
     val pagedDocument = content is ViewerContent.Pdf || book?.format?.paged == true || isBook
     val barVisible = chromeVisible || !pagedDocument || state.search.open
@@ -210,12 +238,68 @@ private fun ViewerContentScreen(
             snackbarHostState.showReplacing(scope, cantShare)
         }
     }
+    // PDF text and links.
+    var linkAddress by rememberSaveable { mutableStateOf<String?>(null) }
+    val copiedMessage = stringResource(R.string.pdf_copied)
+    val unsupportedLink = stringResource(R.string.pdf_link_unsupported)
+    val noLinkApp = stringResource(R.string.pdf_link_no_app)
+    val onPdfLink: (PdfLinkTarget) -> Unit = { target ->
+        when (target) {
+            is PdfLinkTarget.Page -> callbacks.onGoToPlace(target.page, target.y)
+            is PdfLinkTarget.Address -> if (ViewerIntents.canOpenLink(target.uri)) {
+                linkAddress = target.uri.toString()
+            } else {
+                snackbarHostState.showReplacing(scope, unsupportedLink)
+            }
+        }
+    }
+    val onPdfCopy: (String) -> Unit = { text ->
+        ViewerIntents.copyText(context, state.title.orEmpty(), text)
+        // Android 13 and later show their own confirmation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) snackbarHostState.showReplacing(scope, copiedMessage)
+    }
     val openWithAction = MessageAction(stringResource(R.string.viewer_open_with), R.drawable.ic_open_external, openWithAnotherApp)
+    // Print: PDFs (unless locked where they can't be unlocked for it), Word, sheets and text.
+    val jobName = ViewerPrint.jobName(state.title ?: stringResource(R.string.viewer_untitled))
+    val print: (() -> Unit)? = when {
+        content is ViewerContent.Pdf && content.canPrint -> {
+            {
+                if (!ViewerPrint.printPdf(context, jobName, content.pageSizes.size, callbacks.onWritePdfForPrint)) {
+                    callbacks.onPrintFailed(false)
+                }
+            }
+        }
+        book != null && book.ready && (book.format == OfficeFormat.DOCX || book.format.sheet) -> {
+            { callbacks.onPrintOffice(jobName) }
+        }
+        content is ViewerContent.Text && !content.document.isEmpty -> {
+            {
+                when {
+                    content.document.charCount > ViewerPrint.MAX_TEXT_CHARS -> callbacks.onPrintFailed(true)
+                    !ViewerPrint.printText(context, jobName, content.document, state.monospace) {
+                        callbacks.onPrintFailed(false)
+                    } -> callbacks.onPrintFailed(false)
+                }
+            }
+        }
+        else -> null
+    }
+    // Reading options that don't need another app.
+    val readingMenu = listOfNotNull(
+        ViewerAction(stringResource(R.string.viewer_contents), R.drawable.ic_list) { showContents = true }
+            .takeIf { content is ViewerContent.Pdf || isWord },
+        ViewerAction(
+            label = stringResource(if (twoPages) R.string.pdf_one_page else R.string.pdf_two_pages),
+            icon = if (twoPages) R.drawable.ic_file else R.drawable.ic_book_open,
+            onClick = callbacks.onToggleTwoPages,
+        ).takeIf { content is ViewerContent.Pdf && wideWindow && content.pageSizes.size > 1 },
+        print?.let { ViewerAction(stringResource(R.string.viewer_print), R.drawable.ic_printer, it) },
+    )
     val menu = if (file != null && canHandOff) {
         listOf(
             ViewerAction(shareLabel, R.drawable.ic_share, share),
             ViewerAction(stringResource(R.string.viewer_open_with), R.drawable.ic_open_external, openWithAnotherApp),
-        ) + listOfNotNull(
+        ) + readingMenu + listOfNotNull(
             ViewerAction(
                 label = stringResource(if (state.monospace) R.string.viewer_normal_font else R.string.viewer_monospace_font),
                 icon = R.drawable.ic_type,
@@ -224,7 +308,7 @@ private fun ViewerContentScreen(
             ViewerAction(stringResource(R.string.viewer_file_info), R.drawable.ic_info) { showInfo = true },
         )
     } else {
-        emptyList()
+        readingMenu
     }
 
     Box(
@@ -249,8 +333,11 @@ private fun ViewerContentScreen(
                         pageSizes = content.pageSizes,
                         hooks = pdfHooks,
                         look = look,
+                        twoPages = twoPages,
                         chromeVisible = barVisible,
                         onTap = { chromeVisible = !chromeVisible },
+                        onLink = onPdfLink,
+                        onCopy = onPdfCopy,
                     )
                 } else {
                     PdfPages(
@@ -258,9 +345,12 @@ private fun ViewerContentScreen(
                         pageSizes = content.pageSizes,
                         hooks = pdfHooks,
                         look = look,
+                        twoPages = twoPages,
                         chromeVisible = barVisible,
                         bottomControls = PdfControlsHeight,
                         onTap = { chromeVisible = !chromeVisible },
+                        onLink = onPdfLink,
+                        onCopy = onPdfCopy,
                     )
                 }
             }
@@ -378,7 +468,7 @@ private fun ViewerContentScreen(
                     chapter = book.chapters.getOrNull(book.chapter)?.label,
                     progress = book.bookProgress,
                     darkPage = state.darkPage,
-                    onChapters = { showChapters = true },
+                    onChapters = { showContents = true },
                     onToggleDark = callbacks.onToggleDark,
                     onShare = share.takeIf { canHandOff },
                 )
@@ -395,18 +485,47 @@ private fun ViewerContentScreen(
         )
     }
 
+    linkAddress?.let { address ->
+        LinkDialog(
+            address = address,
+            onOpen = {
+                linkAddress = null
+                if (!ViewerIntents.openLink(context, address.toUri())) snackbarHostState.showReplacing(scope, noLinkApp)
+            },
+            onDismiss = { linkAddress = null },
+        )
+    }
     if (showInfo && file != null) {
         FileInfoSheet(file = file, extra = contentDetail(content), onDismiss = { showInfo = false })
     }
-    if (showChapters && book != null && isBook) {
-        ChaptersSheet(
-            chapters = book.chapters,
+    if (showContents && book != null && (isBook || isWord)) {
+        ContentsSheet(
+            title = stringResource(if (isBook) R.string.epub_chapters else R.string.viewer_contents),
+            entries = remember(book.chapters) { book.chapters.map { ContentsEntry(it.label, it.level) } },
             current = book.chapter,
+            emptyText = stringResource(if (isBook) R.string.epub_no_chapters else R.string.word_no_headings),
             onPick = { index ->
-                showChapters = false
+                showContents = false
                 callbacks.onGoToChapter(index)
             },
-            onDismiss = { showChapters = false },
+            onDismiss = { showContents = false },
+        )
+    }
+    if (showContents && content is ViewerContent.Pdf) {
+        val outline = content.outline
+        ContentsSheet(
+            title = stringResource(R.string.viewer_contents),
+            entries = remember(outline) {
+                outline.orEmpty().map { ContentsEntry(it.title, it.level, enabled = it.page >= 0) }
+            },
+            // The sheet covers the pages, so where the reader is can't change while it is open.
+            current = remember(outline) { outline.orEmpty().currentEntry(pdfHooks.readingPosition(), content.pageSizes) },
+            emptyText = stringResource(if (outline == null) R.string.pdf_outline_reading else R.string.pdf_no_outline),
+            onPick = { index ->
+                showContents = false
+                outline?.getOrNull(index)?.let { callbacks.onGoToPlace(it.page, it.y) }
+            },
+            onDismiss = { showContents = false },
         )
     }
     if (content is ViewerContent.Pdf) {
@@ -436,6 +555,32 @@ private fun ViewerContentScreen(
         }
     }
 }
+
+/** A web or email link from a PDF: shows the address and asks before handing it to another app. */
+@Composable
+private fun LinkDialog(address: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val colors = CadenTheme.colors
+    CadenDialog(
+        title = stringResource(R.string.pdf_link_title),
+        confirmLabel = stringResource(R.string.pdf_link_open),
+        dismissLabel = stringResource(R.string.action_cancel),
+        onConfirm = onOpen,
+        onDismiss = onDismiss,
+    ) {
+        Text(
+            text = address,
+            style = CadenTheme.type.body,
+            color = colors.textPrimary,
+            maxLines = LINK_ADDRESS_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(CadenDimens.LabelGap))
+        Text(text = stringResource(R.string.pdf_link_body), style = CadenTheme.type.metadata, color = colors.textSecondary)
+    }
+}
+
+/** A long address is cut after this many lines in the link dialog. */
+private const val LINK_ADDRESS_LINES = 4
 
 /** Keeps the screen on while a file is open, when that setting is on. */
 @Composable
@@ -588,3 +733,40 @@ private fun InfoRow(@StringRes label: Int, value: String) {
         Text(text = value, style = CadenTheme.type.body, color = colors.textPrimary)
     }
 }
+
+/**
+ * Whether the window has room for two PDF pages side by side: landscape, or at least 600 dp wide. Follows
+ * rotation, split screen and folding.
+ */
+@Composable
+private fun rememberWideWindow(): Boolean {
+    val size = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    return remember(size, density) {
+        size.width > size.height || with(density) { size.width.toDp() } >= CadenDimens.TwoPagesMinWidth
+    }
+}
+
+/**
+ * The outline entry being read at [position] (the top of the screen): the furthest one that starts above
+ * the top quarter of a page from there, the later one when two start at the same spot. -1 before the first.
+ */
+private fun List<PdfOutlineEntry>.currentEntry(position: ReadingPosition, pageSizes: List<PageSize>): Int {
+    val reading = position.page + position.offsetFraction + CURRENT_ENTRY_LOOKAHEAD
+    var best = -1
+    var bestAt = -1f
+    for (i in indices) {
+        val entry = this[i]
+        if (entry.page !in pageSizes.indices) continue
+        val height = pageSizes[entry.page].height
+        val at = entry.page + if (entry.y != null && height > 0) (entry.y / height).coerceIn(0f, 1f) else 0f
+        if (at <= reading && at >= bestAt) {
+            best = i
+            bestAt = at
+        }
+    }
+    return best
+}
+
+/** How far down the screen (in pages) a heading still counts as the one being read. */
+private const val CURRENT_ENTRY_LOOKAHEAD = 0.25f

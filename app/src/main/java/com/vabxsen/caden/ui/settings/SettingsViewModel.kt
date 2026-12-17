@@ -13,6 +13,7 @@ import com.vabxsen.caden.data.settings.PdfPageMode
 import com.vabxsen.caden.data.settings.PdfScrollDirection
 import com.vabxsen.caden.data.settings.ReaderSettings
 import com.vabxsen.caden.data.settings.SettingsRepository
+import com.vabxsen.caden.data.settings.ThemeMode
 import com.vabxsen.caden.ui.theme.CadenMotion
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -94,6 +95,11 @@ class SettingsViewModel @Inject constructor(
 
     fun setPdfScrollDirection(direction: PdfScrollDirection) {
         appScope.launch { settings.setPdfScrollDirection(direction) }
+    }
+
+    /** Every open screen redraws in the new theme as soon as it is saved. */
+    fun setTheme(theme: ThemeMode) {
+        appScope.launch { settings.setTheme(theme) }
     }
 
     /** Asks before clearing Recents. */

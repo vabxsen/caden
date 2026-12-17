@@ -33,14 +33,14 @@ enum class OfficeFormat(
     val sheet: Boolean get() = this == XLSX || this == XLS || this == CSV
 }
 
-/** One entry in an EPUB's table of contents. [level] is 0 at the top and goes up with nesting. */
+/** One entry in an EPUB's table of contents or a Word document's headings. [level] is 0 at the top and goes up with nesting. */
 data class Chapter(val label: String, val level: Int)
 
 /** Something a viewer page reported, from the page or from the WebView itself. */
 sealed interface OfficeEvent {
     /**
      * The file is on screen. Word and PowerPoint give a page (slide) count; sheets give their tab names and the
-     * one showing; an EPUB gives its chapters.
+     * one showing; an EPUB gives its chapters and Word its headings.
      */
     data class Loaded(
         val pageCount: Int?,
@@ -59,8 +59,11 @@ sealed interface OfficeEvent {
     /** The page couldn't show the file. */
     data class Failed(val error: FileError) : OfficeEvent
 
-    /** Word scrolled: [page] is under the middle of the screen, [topPage] + [fraction] is the exact spot. */
-    data class Scrolled(val page: Int, val topPage: Int, val fraction: Float) : OfficeEvent
+    /**
+     * Word scrolled: [page] is under the middle of the screen, [topPage] + [fraction] is the exact spot.
+     * [heading] is the heading being read (-1 before the first), sent only when it changes.
+     */
+    data class Scrolled(val page: Int, val topPage: Int, val fraction: Float, val heading: Int? = null) : OfficeEvent
 
     /** A tap on a Word page (shows or hides the top bar). */
     data object Tapped : OfficeEvent
@@ -76,6 +79,9 @@ sealed interface OfficeEvent {
 
     /** No usable Android System WebView on this device. */
     data object WebViewUnavailable : OfficeEvent
+
+    /** Printing didn't start: the sheet is too big to print ([tooLarge]), or the print service refused. */
+    data class PrintFailed(val tooLarge: Boolean) : OfficeEvent
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -123,6 +129,7 @@ sealed interface OfficeEvent {
                         page = page,
                         topPage = obj.int("top") ?: page,
                         fraction = (obj.float("fraction") ?: 0f).coerceIn(0f, 1f),
+                        heading = obj.int("heading"),
                     )
                 }
                 "tap" -> Tapped
@@ -165,6 +172,9 @@ sealed interface OfficeCommand {
     /** Moves to the next (or previous) match. */
     data class Step(val forward: Boolean) : OfficeCommand
 
-    /** EPUB: opens chapter [index] of the chapter list. */
+    /** EPUB: opens chapter [index] of the chapter list. Word: scrolls to heading [index]. */
     data class GoToChapter(val index: Int) : OfficeCommand
+
+    /** Word and sheets: prints the document (a sheet prints its active tab) as [jobName]. */
+    data class Print(val jobName: String) : OfficeCommand
 }

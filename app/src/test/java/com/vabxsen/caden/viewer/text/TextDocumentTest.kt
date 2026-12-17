@@ -117,4 +117,20 @@ class TextDocumentTest {
         assertEquals(TextDocument.MAX_LINE_CHARS - 1, doc.lines[0].length)
         assertEquals("🙂y", doc.lines[1])
     }
+
+    @Test
+    fun fullText_joinsLongLinesBackAndUsesNewlines() {
+        val long = "x".repeat(TextDocument.MAX_LINE_CHARS * 2 + 5)
+        val doc = TextDocument.split("one\r\n$long\rthree\n\nfive", truncated = false, charset = Charsets.UTF_8)
+        val expected = "one\n$long\nthree\n\nfive"
+        assertEquals(expected, doc.fullText())
+        assertEquals(expected.length, doc.charCount)
+    }
+
+    @Test
+    fun fullText_ofEmptyText_isEmpty() {
+        val doc = TextDocument.split("", truncated = false, charset = Charsets.UTF_8)
+        assertEquals("", doc.fullText())
+        assertEquals(0, doc.charCount)
+    }
 }

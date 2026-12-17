@@ -194,3 +194,76 @@ body.epub {
   position: fixed;
   overflow: hidden;
 }
+
+/* ---- Printing ---- */
+
+/* A sheet's print copy (see sheet.js) only shows on paper. */
+.print-only {
+  display: none;
+}
+
+/* Sheets get margins on every sheet of paper. Word pages carry their own, so docx.js sets none. */
+@page {
+  margin: 10mm;
+}
+
+@media print {
+  /* Paper colour, not the app's: with no background of its own, the page would print on the WebView's (the
+     theme background, near-black in the dark theme). */
+  html {
+    background: var(--paper) !important;
+  }
+
+  body {
+    background: none !important;
+  }
+
+  /* Word: the pages as they are, one per sheet of paper, each shrunk to fit it if need be (docx.js). */
+  #document {
+    padding: 0 !important;
+  }
+
+  #document .docx-wrapper {
+    zoom: 1 !important;
+    display: block;
+  }
+
+  #document .docx-wrapper > section.docx {
+    zoom: var(--print-zoom, 1);
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    break-after: page;
+    /* Shading and coloured cells print as they show. */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #document .docx-wrapper > section.docx:last-child {
+    break-after: auto;
+  }
+
+  /* Sheets: the print copy instead of the on-screen grid, with margins, and column letters on every page. */
+  body.sheet.printing #sheet {
+    display: none;
+  }
+
+  body.sheet.printing .print-only {
+    display: block;
+  }
+
+  /* A sheet wider than the paper shrinks to fit it (sheet.js). */
+  table.grid {
+    zoom: var(--print-zoom, 1);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  table.grid thead th,
+  table.grid tbody th {
+    position: static;
+  }
+
+  table.grid tr {
+    break-inside: avoid;
+  }
+}

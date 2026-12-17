@@ -47,6 +47,21 @@
     });
   }
 
+  /**
+   * A theme change while the page is open. WebView doesn't repaint the page's root background when only its
+   * colour changes (the old colour stays between pages until something else re-layers the page), so the body is
+   * put on a layer of its own for two frames, which repaints it.
+   */
+  function setColors(colors) {
+    applyColors(colors);
+    const body = document.body;
+    if (!body) return;
+    body.style.transform = 'translateZ(0)';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { body.style.transform = ''; });
+    });
+  }
+
   let insets = { top: 0, right: 0, bottom: 0, left: 0 };
   const insetListeners = [];
 
@@ -141,6 +156,8 @@
     decodeText: decodeText,
     get insets() { return insets; },
     setInsets: setInsets,
+    /** The theme changed while the document was open. */
+    setColors: setColors,
     onInsets: function (listener) { insetListeners.push(listener); },
   };
 })();

@@ -248,7 +248,7 @@ internal fun ThumbnailsSheet(
     val density = LocalDensity.current
     // The sheet is `surface`, so dark thumbnails use the darker `background` as paper to stand out from it.
     val filter = remember(darkPage, colors) {
-        if (darkPage) darkPageFilter(paper = colors.background, ink = colors.textPrimary) else null
+        if (darkPage) darkPageFilter(paper = colors.darkPage.background, ink = colors.darkPage.textPrimary) else null
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,

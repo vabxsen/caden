@@ -13,6 +13,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.ui.graphics.toArgb
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
@@ -20,6 +21,8 @@ import androidx.webkit.WebViewFeature
 import com.vabxsen.caden.BuildConfig
 import com.vabxsen.caden.data.files.FileError
 import com.vabxsen.caden.data.files.FileResult
+import com.vabxsen.caden.ui.theme.CadenColors
+import com.vabxsen.caden.viewer.ViewerPrint
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -131,9 +134,18 @@ internal fun createOfficeWebView(
     return webView
 }
 
-/** Runs [command] in the page (or, for Word search, through the WebView's find-in-page). */
-internal fun WebView.run(command: OfficeCommand, format: OfficeFormat) {
+/**
+ * Runs [command] in the page (or, for Word search, through the WebView's find-in-page; for printing, through
+ * Android's print service, on [colors]' paper). Problems come back through [onEvent].
+ */
+internal fun WebView.run(
+    command: OfficeCommand,
+    format: OfficeFormat,
+    colors: () -> CadenColors,
+    onEvent: (OfficeEvent) -> Unit,
+) {
     when (command) {
+        is OfficeCommand.Print -> print(command.jobName, format, colors, onEvent)
         is OfficeCommand.GoToChapter -> evaluateJavascript("Caden.goToChapter(${command.index})", null)
         is OfficeCommand.ShowSheet -> evaluateJavascript("Caden.showSheet(${command.index})", null)
         is OfficeCommand.Search -> when {
@@ -147,6 +159,41 @@ internal fun WebView.run(command: OfficeCommand, format: OfficeFormat) {
         } else {
             evaluateJavascript("Caden.searchStep(${command.forward})", null)
         }
+    }
+}
+
+/**
+ * Word prints its pages as laid out. A sheet first builds a print copy of its active tab (the screen shows only
+ * the rows near where you are), which goes again once the print screen closes.
+ *
+ * While the print screen is open the view's own background is the paper colour: WebView paints it wherever the
+ * page doesn't, which on paper includes the margins, and the theme background there would print grey or black.
+ */
+private fun WebView.print(
+    jobName: String,
+    format: OfficeFormat,
+    colors: () -> CadenColors,
+    onEvent: (OfficeEvent) -> Unit,
+) {
+    fun start(onFinish: () -> Unit): Boolean {
+        setBackgroundColor(colors().paper.toArgb())
+        val finish = {
+            setBackgroundColor(colors().background.toArgb())
+            onFinish()
+        }
+        return ViewerPrint.printWebView(this, jobName, finish).also { started -> if (!started) finish() }
+    }
+    when {
+        format == OfficeFormat.DOCX -> if (!start {}) onEvent(OfficeEvent.PrintFailed(tooLarge = false))
+        format.sheet -> evaluateJavascript("Caden.preparePrint()") { result ->
+            when {
+                result != "true" -> onEvent(OfficeEvent.PrintFailed(tooLarge = result == "false"))
+                !start { evaluateJavascript("Caden.finishPrint()", null) } ->
+                    onEvent(OfficeEvent.PrintFailed(tooLarge = false))
+            }
+        }
+        // EPUB and PowerPoint don't offer Print.
+        else -> Unit
     }
 }
 

@@ -137,18 +137,19 @@
   /** The page around the book matches the book's own background. */
   function applyPageColors() {
     const style = document.documentElement.style;
-    style.setProperty('--book-background', dark ? colors.background : colors.paper);
+    style.setProperty('--book-background', dark ? colors.darkBackground : colors.paper);
   }
 
   function registerThemes() {
     rendition.themes.register('paper', {
       'html, body': { background: colors.paper + ' !important', color: colors.onPaper },
     });
-    // Dark page: the book's own text colours would be dark on dark, so they all follow the theme.
+    // Dark page: the book's own text colours would be dark on dark, so they all follow Caden's dark colours
+    // (in the light theme too: dark page is a reading mode).
     rendition.themes.register('dark', {
-      'html, body': { background: colors.background + ' !important', color: colors.textPrimary + ' !important' },
-      'body *': { color: 'inherit !important', 'background-color': 'transparent !important', 'border-color': colors.textSecondary + ' !important' },
-      'a, a *': { color: colors.accent + ' !important' },
+      'html, body': { background: colors.darkBackground + ' !important', color: colors.darkText + ' !important' },
+      'body *': { color: 'inherit !important', 'background-color': 'transparent !important', 'border-color': colors.darkTextSecondary + ' !important' },
+      'a, a *': { color: colors.darkAccent + ' !important' },
     });
     rendition.themes.select(dark ? 'dark' : 'paper');
   }

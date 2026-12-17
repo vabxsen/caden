@@ -2,6 +2,7 @@ package com.vabxsen.caden.viewer
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -51,6 +52,37 @@ object ViewerIntents {
         send.clipData = ClipData.newRawUri(null, uri)
         return startChooser(context, send, title)
     }
+
+    /** True for the links Caden will hand on: web pages, email addresses and phone numbers. */
+    fun canOpenLink(uri: Uri): Boolean = uri.scheme?.lowercase() in LINK_SCHEMES
+
+    /**
+     * Hands a link from a document to the app that handles it (a browser, email or the dialler). Caden itself never
+     * goes online. Returns false for other kinds of link, or if no app can take it.
+     */
+    fun openLink(context: Context, uri: Uri): Boolean {
+        val intent = when (uri.scheme?.lowercase()) {
+            "http", "https" -> Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+            "mailto" -> Intent(Intent.ACTION_SENDTO, uri)
+            "tel" -> Intent(Intent.ACTION_DIAL, uri)
+            else -> return false
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    /** Puts [text] on the clipboard, labelled with the file it came from. */
+    fun copyText(context: Context, label: String, text: String) {
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    private val LINK_SCHEMES = setOf("http", "https", "mailto", "tel")
 
     private fun startChooser(context: Context, target: Intent, title: CharSequence?): Boolean {
         val chooser = Intent.createChooser(target, title)

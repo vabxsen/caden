@@ -247,7 +247,7 @@ internal fun EpubBook(
     Box(
         modifier
             .fillMaxSize()
-            .background(if (dark) colors.background else colors.paper),
+            .background(if (dark) colors.darkPage.background else colors.paper),
     ) {
         OfficeWebViewHost(
             format = content.format,
@@ -286,6 +286,7 @@ private fun OfficeWebViewHost(
         emptySheet = stringResource(R.string.sheet_empty),
     )
     val currentOnEvent by rememberUpdatedState(onEvent)
+    val currentColors by rememberUpdatedState(colors)
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     AndroidView(
@@ -339,13 +340,20 @@ private fun OfficeWebViewHost(
     LaunchedEffect(webView, ready) {
         val view = webView ?: return@LaunchedEffect
         if (!ready) return@LaunchedEffect
-        hooks.commands.collect { view.run(it, format) }
+        hooks.commands.collect { command -> view.run(command, format, { currentColors }) { currentOnEvent(it) } }
     }
 
     // EPUB: the moon button switches the page mode without reloading (the start-up value is in the config).
     LaunchedEffect(webView, ready, dark) {
         val view = webView ?: return@LaunchedEffect
         if (ready && format == OfficeFormat.EPUB) view.evaluateJavascript("Caden.setDark($dark)", null)
+    }
+
+    // A theme change while the document is open: new colours without reloading.
+    LaunchedEffect(webView, colors) {
+        val view = webView ?: return@LaunchedEffect
+        view.setBackgroundColor(colors.background.toArgb())
+        view.evaluateJavascript("window.Caden && Caden.setColors(${colors.toJson()})", null)
     }
 
     // Rotation or a cutout change moves the bars; the page adjusts its padding without reloading.
@@ -370,18 +378,7 @@ private fun pageConfig(
     dark: Boolean,
 ): JsonObject = buildJsonObject {
     put("format", format.configName)
-    putJsonObject("colors") {
-        put("background", colors.background.cssHex())
-        put("textSecondary", colors.textSecondary.cssHex())
-        put("accent", colors.accent.cssHex())
-        put("paper", colors.paper.cssHex())
-        put("paperHeader", colors.paperHeader.cssHex())
-        put("paperGrid", colors.paperGrid.cssHex())
-        put("onPaper", colors.onPaper.cssHex())
-        put("textPrimary", colors.textPrimary.cssHex())
-        put("searchHit", colors.searchHit.cssRgba())
-        put("searchHitCurrent", colors.searchHitCurrent.cssRgba())
-    }
+    put("colors", colors.toJson())
     put("pageGap", CadenDimens.PageGap.value)
     if (insets != null) put("insets", insets.toJson())
     putJsonObject("restore") {
@@ -394,6 +391,26 @@ private fun pageConfig(
     putJsonObject("strings") {
         put("emptySheet", strings.emptySheet)
     }
+}
+
+/** The theme's colours for the page (they become CSS variables there). */
+private fun CadenColors.toJson(): JsonObject = buildJsonObject {
+    val colors = this@toJson
+    put("background", colors.background.cssHex())
+    put("textSecondary", colors.textSecondary.cssHex())
+    put("accent", colors.accent.cssHex())
+    put("paper", colors.paper.cssHex())
+    put("paperHeader", colors.paperHeader.cssHex())
+    put("paperGrid", colors.paperGrid.cssHex())
+    put("onPaper", colors.onPaper.cssHex())
+    put("textPrimary", colors.textPrimary.cssHex())
+    put("searchHit", colors.searchHit.cssRgba())
+    put("searchHitCurrent", colors.searchHitCurrent.cssRgba())
+    // EPUB's dark page keeps the dark set's colours in either theme.
+    put("darkBackground", colors.darkPage.background.cssHex())
+    put("darkText", colors.darkPage.textPrimary.cssHex())
+    put("darkTextSecondary", colors.darkPage.textSecondary.cssHex())
+    put("darkAccent", colors.darkPage.accent.cssHex())
 }
 
 private fun PageInsets.toJson(): JsonObject = buildJsonObject {

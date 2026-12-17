@@ -1,10 +1,18 @@
 package com.vabxsen.caden.viewer.pdf
 
 import android.graphics.Bitmap
+import android.graphics.PointF
+import android.graphics.RectF
 import android.util.LruCache
+import androidx.core.net.toUri
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
+import com.vabxsen.caden.data.files.pdf.PdfLinkDestination
+import com.vabxsen.caden.data.files.pdf.PdfNavigation
+import com.vabxsen.caden.data.files.pdf.PdfPageLink
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -17,6 +25,8 @@ import kotlin.math.abs
  *   1 behind. The caller runs it with `collectLatest`, so renders for pages that scroll away are
  *   cancelled.
  * - Thumbnails have their own, smaller cache, so the thumbnails sheet never pushes out the pages.
+ * - Once the visible pages are drawn, their links are read (for taps) and, while a screen reader or other
+ *   accessibility service is on, their text (for [text]).
  *
  * Main-thread API except for the caches, which are thread-safe.
  */
@@ -37,6 +47,12 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     /** Pages whose render threw; they keep their placeholder instead of retrying forever. */
     private val failed = mutableSetOf<Int>()
 
+    private val linkCache = LruCache<Int, List<PdfLink>>(TEXT_CACHE_PAGES)
+    private val textCache = LruCache<Int, String>(TEXT_CACHE_PAGES)
+
+    /** The text of the pages on screen, while it is wanted. Compose reads this (screen reader text). */
+    private val shownText = mutableStateMapOf<Int, String>()
+
     val pageCount: Int get() = document.pageCount
 
     /**
@@ -45,11 +61,52 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
      */
     fun bitmap(index: Int, widthPx: Int): Bitmap? = shown[index] ?: cache.get(PageKey(index, widthPx))
 
+    /** Page [index]'s text once read (only while [renderWindow] is asked for text), else null. */
+    fun text(index: Int): String? = shownText[index]
+
+    /**
+     * Caden's own reader of the file's outline and link annotations, once the view model has opened it (null until
+     * then, or if the file is too large or damaged for it).
+     */
+    @Volatile
+    var navigation: PdfNavigation? = null
+        set(value) {
+            field = value
+            // Links read before it arrived lack the annotations.
+            linkCache.evictAll()
+        }
+
+    /**
+     * Page [index]'s links, read once and kept for a while: the file's link annotations (Caden's reader, every
+     * Android version), plus what Android's own link API finds that they don't cover (web addresses written in the
+     * text, links Caden's reader couldn't parse).
+     */
+    suspend fun links(index: Int): List<PdfLink> {
+        linkCache.get(index)?.let { return it }
+        val annotated = navigation?.let { reader ->
+            withContext(Dispatchers.IO) { reader.links(index) }.map { it.toPdfLink() }
+        }.orEmpty()
+        val found = if (document.hasTextLayer) document.links(index) else emptyList()
+        val extra = found.filter { link -> annotated.none { it.overlaps(link) } }
+        return (annotated + extra).also { linkCache.put(index, it) }
+    }
+
+    /** The link under [point] (page points) on page [index], allowing [slop] points around each box. */
+    suspend fun linkAt(index: Int, point: PointF, slop: Float): PdfLink? {
+        val links = links(index)
+        if (links.isEmpty()) return null
+        // The nearest box wins when the slop makes two overlap.
+        return links.mapNotNull { link ->
+            val distance = link.bounds.minOf { box -> distanceTo(box, point) }
+            if (distance <= slop) link to distance else null
+        }.minByOrNull { it.second }?.first
+    }
+
     /**
      * Renders [visible] pages, then prefetches around them. [widthFor] gives each page's bitmap width in
      * pixels: the width on screen times the zoom (pages can differ in horizontal mode).
      */
-    suspend fun renderWindow(visible: IntRange, center: Int, widthFor: (Int) -> Int) {
+    suspend fun renderWindow(visible: IntRange, center: Int, withText: Boolean = false, widthFor: (Int) -> Int) {
         if (visible.isEmpty()) return
         val lastPage = pageCount - 1
         val onScreen = visible.filter { it in 0..lastPage }.sortedBy { abs(it - center) }
@@ -62,6 +119,18 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
             if (widthPx <= 0) continue
             val bitmap = sharpBitmap(index, widthPx) ?: continue
             if (shown[index] !== bitmap) shown[index] = bitmap
+        }
+
+        // Links and text are quick next to drawing, so they come right after the visible pages.
+        shownText.keys.filter { !withText || it !in onScreen }.forEach { shownText.remove(it) }
+        if (document.hasTextLayer) {
+            for (index in onScreen) {
+                links(index)
+                if (withText) {
+                    val text = textCache.get(index) ?: document.text(index).also { textCache.put(index, it) }
+                    if (shownText[index] != text) shownText[index] = text
+                }
+            }
         }
 
         val ahead = listOf(visible.last + 1, visible.last + 2, visible.first - 1).filter { it in 0..lastPage }
@@ -120,6 +189,9 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     /** Drops cached bitmaps and closes the document. */
     fun close() {
         shown.clear()
+        shownText.clear()
+        linkCache.evictAll()
+        textCache.evictAll()
         cache.evictAll()
         thumbnails.evictAll()
         document.close()
@@ -131,6 +203,27 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
         const val BYTES_PER_PIXEL = 4
         const val PAGE_CACHE_FRACTION = 8
         const val THUMBNAIL_CACHE_FRACTION = 32
+
+        /** Pages whose links and text are kept. */
+        const val TEXT_CACHE_PAGES = 32
+
+        fun PdfPageLink.toPdfLink(): PdfLink = PdfLink(
+            bounds = boxes.map { RectF(it.left, it.top, it.right, it.bottom) },
+            target = when (val destination = destination) {
+                is PdfLinkDestination.Page -> PdfLinkTarget.Page(destination.page, destination.y)
+                is PdfLinkDestination.Address -> PdfLinkTarget.Address(destination.uri.toUri())
+            },
+        )
+
+        fun PdfLink.overlaps(other: PdfLink): Boolean =
+            bounds.any { box -> other.bounds.any { RectF.intersects(box, it) } }
+
+        /** How far [point] is from [box] (0 inside it). */
+        fun distanceTo(box: RectF, point: PointF): Float {
+            val dx = maxOf(box.left - point.x, 0f, point.x - box.right)
+            val dy = maxOf(box.top - point.y, 0f, point.y - box.bottom)
+            return kotlin.math.hypot(dx, dy)
+        }
 
         /** 1/[fraction] of the app's max heap. */
         fun cacheBytes(fraction: Int): Int =

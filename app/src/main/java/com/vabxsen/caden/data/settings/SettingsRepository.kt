@@ -35,12 +35,18 @@ enum class PdfPageMode { NORMAL, DARK_PAGE }
 /** Vertical scrolling through all pages, or one page per screen, swiping sideways. */
 enum class PdfScrollDirection { VERTICAL, HORIZONTAL }
 
-/** The reading settings from Settings. */
+/** Settings, Theme. Caden is dark-first, so Dark is the default. */
+enum class ThemeMode { SYSTEM, DARK, LIGHT }
+
+/** The reading settings from Settings, and the viewer options that are remembered for every file. */
 @Immutable
 data class ReaderSettings(
     val defaultPdfMode: PdfPageMode = PdfPageMode.NORMAL,
     val keepScreenOn: Boolean = false,
     val pdfScrollDirection: PdfScrollDirection = PdfScrollDirection.VERTICAL,
+    /** PDF pages in pairs, where the screen is wide enough (the viewer's More menu). */
+    val pdfTwoPages: Boolean = false,
+    val theme: ThemeMode = ThemeMode.DARK,
 )
 
 /** Reading settings, kept in DataStore Preferences (the spec's keys). */
@@ -55,9 +61,14 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
                 defaultPdfMode = prefs[KEY_PDF_MODE].toEnum(PdfPageMode.NORMAL),
                 keepScreenOn = prefs[KEY_KEEP_SCREEN_ON] ?: false,
                 pdfScrollDirection = prefs[KEY_SCROLL_DIRECTION].toEnum(PdfScrollDirection.VERTICAL),
+                pdfTwoPages = prefs[KEY_TWO_PAGES] ?: false,
+                theme = prefs[KEY_THEME].toEnum(ThemeMode.DARK),
             )
         }
         .distinctUntilChanged()
+
+    /** The Theme setting alone, for the screens' colours. */
+    val theme: Flow<ThemeMode> = settings.map { it.theme }.distinctUntilChanged()
 
     /** The settings as they are now. */
     suspend fun current(): ReaderSettings = settings.first()
@@ -74,7 +85,17 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[KEY_SCROLL_DIRECTION] = direction.name }
     }
 
+    suspend fun setPdfTwoPages(on: Boolean) {
+        store.edit { it[KEY_TWO_PAGES] = on }
+    }
+
+    suspend fun setTheme(theme: ThemeMode) {
+        store.edit { it[KEY_THEME] = theme.name }
+    }
+
     private companion object {
+        val KEY_TWO_PAGES = booleanPreferencesKey("pdfTwoPages")
+        val KEY_THEME = stringPreferencesKey("theme")
         val KEY_PDF_MODE = stringPreferencesKey("defaultPdfMode")
         val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keepScreenOn")
         val KEY_SCROLL_DIRECTION = stringPreferencesKey("pdfScrollDirection")

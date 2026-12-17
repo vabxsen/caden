@@ -19,12 +19,18 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Spec change (Dec 13, 2026)**: at the user's request the spec gained 10 features (see "Added features" in
   `CADEN_SPEC.md`) and three phases: 6 More formats, 7 Reading extras, 8 Mark-up. Polish and release is now
   Phase 9. Phase 7 starts with a decision for the user (PDF library or built-in APIs only).
-- **Phase 6 (More formats): built**, not committed yet. `assembleDebug`, `assembleRelease`, `lint` and 100
+- **Phase 6 (More formats): built** and committed. `assembleDebug`, `assembleRelease`, `lint` and 100
   unit tests pass (new: the CFB reader, .doc text, and detection of the new types). Checked on the Android 17
   emulator in airplane mode: .pptx, .xls (97 to 2003 and Excel 95), .doc (Word 97+, Word 95, a fast-saved
   Russian Word 95 file) and EPUB 2 and 3 books open; .ppt, a DRM book and password-protected .doc and .xls
   fail politely. Room is at v3 (`app/schemas/.../3.json`).
-- Next: Phase 7 (Reading extras), which starts with a decision for the user.
+- **Phase 7 (Reading extras): built**, not committed yet. `assembleDebug`, `lint` and 124 unit tests pass (new: the
+  PDF object reader, outlines and links, two-page spreads, text joining and the text print page). Lint: 0 errors;
+  the only warnings are the dependency versions (the Kotlin pin below, and core-ktx 1.20.0, left for the user to
+  decide). Checked on the Android 17 emulator: copying PDF text, a link jumping to its page, the PDF and EPUB
+  contents, printing a PDF, a Word file, a sheet and a text file to "Save as PDF", and switching between the
+  dark, light and System themes, including while a document is open.
+- Next: Phase 8 (Mark-up).
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -346,6 +352,64 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Spec**: the edge-case table said .doc, .xls and .pptx were unsupported; Phase 6 supersedes that, so the row
   now reads ".ppt and others".
 
+## Phase 7 decisions
+- **Outline and links come from Caden's own PDF reader** (the user's choice, Dec 15, 2026), pure Kotlin in
+  `data/files/pdf/`: Android's `PdfRenderer` has no outline API, and its link API needs Android 15 (or extension
+  S 13) and misses links to named destinations, which Chrome and Word write. It reads only what it needs (the
+  catalog, page tree, outline, a page's annotations, named destinations) straight from the memory-mapped file:
+  cross-reference tables and streams, object streams, incremental updates, a scan when the table is broken, and
+  the standard security handler (RC4, AES-128, AES-256; most "locked" PDFs open with an empty user password).
+  Every loop and size has a cap, so a hostile file can't run away with time or memory. PDFs over 512 MB get no
+  outline or link reading (mapping is about address space). Android's own link API still adds what the reader
+  doesn't cover: web addresses written in the text, and links the reader couldn't parse.
+- **Links**: a link to a page goes there, at the spot the link names when Caden's reader found it; links found
+  only by Android's API go to the top of the page. Web addresses ask before opening in another app.
+- **Contents** is one bottom sheet for a PDF's outline, an EPUB's chapters and a Word file's headings, nested
+  entries indented (up to 4 levels deep on screen). The entry being read is orange: for a PDF, the last entry
+  that starts above the top quarter of the screen. Word headings are paragraphs in a built-in heading style or a
+  style with an outline level, as Word's navigation pane finds them; headings typed as bold text aren't found.
+- **Selecting PDF text**: a long press picks a word and two handles move either end, within one page (Android's
+  PDF APIs select per page). Copy is the only action. Needs the newer PDF APIs (Android 15, or 11 to 14 with
+  extension S 13), like search.
+- **Two pages**: in the PDF's More menu when the window is landscape or at least 600 dp wide and the PDF has more
+  than one page; remembered in settings. Pages pair like a book: the first (the cover) alone, then 2 and 3, 4
+  and 5. In a narrow window the PDF shows one page whatever the setting.
+- **Screen readers** read each PDF page as "Page N of M" followed by its text, where the PDF has a text layer and
+  the newer PDF APIs are there (as for search); otherwise just "Page N of M".
+- **Printing** uses Android's print service; Print sits in the viewers' More menu.
+  - PDFs are streamed to the print service as they are; the service rewrites the file on "Save as PDF", so the
+    saved copy isn't byte for byte the original. A password-protected PDF prints only where Android can write
+    it out unlocked (`write(…, true)`: Android 15, or extension S 13); elsewhere Print isn't offered. The PDF's own
+    "no printing" flag isn't enforced (Android's APIs don't expose it).
+  - Word prints its pages one per sheet. WebView prints on the paper chosen in the print screen whatever the
+    page size, so each page is shrunk to fit the paper when it is larger (an A4 page on Letter) and printed at
+    its real size otherwise. A page up to 15% longer than its size (docx-preview's page breaks don't always fall
+    where Word's do) is shrunk onto one sheet too; a longer one runs on over several sheets.
+  - Sheets print the open tab only, as a full copy built for printing (the screen keeps only the rows near
+    you), with the column letters repeated on each sheet of paper. A tab wider than the paper is shrunk to fit,
+    down to 40%; wider than that, the right-hand columns are cut. Tabs over 200,000 cells aren't printed ("too
+    large to print").
+  - Text prints from an off-screen WebView with JavaScript off, no file or network access and a page that can
+    load nothing (CSP `default-src 'none'`). Long lines wrap. Files over 1,000,000 characters aren't printed.
+  - While the print screen is open, a Word or sheet page's WebView background is the paper colour: WebView
+    fills the paper's margins with its own background, which would print the theme's grey or near-black.
+  - The suggested file name is the document's name without its extension ("report.pdf", not "report.docx.pdf").
+  - EPUB and PowerPoint have no Print.
+- **Light theme** (palette approved Dec 15, 2026): Settings > Appearance > Theme: System / Dark / Light, Dark by
+  default. A light token set (`CadenLightPalette`) beside the dark one; same layout and type.
+  - The window and the splash screen stay dark (the theme XML can't read the setting), and each screen holds its
+    first frame until the theme setting has been read (at most 1 s), so no frame shows the wrong theme.
+    Android's per-app night mode (`UiModeManager.setApplicationNightMode`) was tried and dropped: it outlives a
+    reinstall, and with a light system it gave a fresh install a light splash.
+  - The system bars follow the theme (dark icons on the light theme).
+  - Dark page (PDF and EPUB) always uses the dark palette, in either theme.
+  - A theme change while a Word, sheet or book page is open recolours it without reloading. WebView doesn't
+    repaint a page's root background when only its colour changes, so the page is put on a layer of its own for
+    two frames to force it.
+  - Android's own widgets (the text selection toolbar, the print screen) follow the system, not Caden's setting.
+- **The Android 15 PDF backend** checks for extension S 13 as well as the API level. Android 15 always has it, so
+  the check changes nothing on a phone; it tells lint what the text, link and selection helpers need.
+
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
@@ -373,7 +437,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - Word/Excel layouts will be close to MS Office but not pixel-perfect; complex layouts, charts, SmartArt
   and unusual fonts may differ. SheetJS does not recalculate formulas: stored results are shown.
 - **Word page breaks** follow the breaks Word saved in the file (`lastRenderedPageBreak`) and explicit
-  breaks. A file saved by a tool that writes neither shows as one long page.
+  breaks. A file saved by a tool that writes neither shows as one long page, and prints over several sheets.
 - **Sheets show values, fills and widths only**: SheetJS CE gives no alignment, wrapping, fonts, borders,
   charts or images. Text is left-aligned, numbers right-aligned. Fills that use theme colour 0 are not shown.
 - **Big workbooks need a lot of memory while opening**: SheetJS reads the whole file before showing anything.
@@ -391,4 +455,9 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **EPUB**: no search yet. The percentage is an estimate. When the layout changes (rotation, split screen) the
   book re-anchors at the start of the page in the new layout, so the place can move back a page. Fixed-layout
   (picture) books were not tested.
+- **Cold start of debug builds is slow** on the emulator (about 5 s, Compose skipping frames on first use);
+  measured the same with and without the Phase 7 first-frame hold, so the hold doesn't cause it.
+- **PDF selection** stays on one page; a passage across a page break is copied in two goes.
+- **Printing a sheet** prints values, fills and widths, as on screen; a merged cell's text is cut at the cell's
+  edge as on screen.
 - Viewing only; no editing in v1.

@@ -1,8 +1,10 @@
 package com.vabxsen.caden.viewer.pdf
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -12,12 +14,14 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.vabxsen.caden.ui.theme.CadenDimens
@@ -47,7 +54,8 @@ import kotlin.math.roundToInt
 /**
  * Horizontal PDF reading: one page per screen in a `HorizontalPager`, fitted inside the system bars.
  * Pinch and double-tap zoom the page on screen (1× to 5×), and a zoomed page pans with one finger; it goes
- * back to 1× when the page changes. Swiping turns pages only at 1×.
+ * back to 1× when the page changes. Swiping turns pages only at 1×. Text selection, links and screen reader text
+ * work as in [PdfPages].
  */
 @Composable
 fun PdfPager(
@@ -55,27 +63,43 @@ fun PdfPager(
     pageSizes: List<PageSize>,
     hooks: PdfHooks,
     look: PdfLook,
+    twoPages: Boolean,
     chromeVisible: Boolean,
     onTap: () -> Unit,
+    onLink: (PdfLinkTarget) -> Unit,
+    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val currentOnLink by rememberUpdatedState(onLink)
+    val selection = remember(loader) { PdfSelectionState(loader) }
+    val spots = remember { PdfPageSpots() }
+    val overlay = remember { CoordinatesRef() }
+    val withText = rememberAccessibilityOn()
+    LaunchedEffect(selection) { selection.run() }
+    BackHandler(enabled = selection.selection != null) { selection.clear() }
     val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
     val currentOnTap by rememberUpdatedState(onTap)
     val currentHooks by rememberUpdatedState(hooks)
     val pageCount = pageSizes.size
+    val spreads = remember(pageCount, twoPages) { PdfSpreads(pageCount, twoPages) }
 
     val insets = viewerInsets().asPaddingValues()
     val topInset = insets.calculateTopPadding()
     val endInset = insets.calculateEndPadding(layoutDirection)
-    val pagerState = rememberPagerState(initialPage = hooks.readingPosition().page.coerceIn(0, pageCount - 1)) { pageCount }
-    val zoom = remember { PageZoomState() }
+    // Rebuilt when pages are paired or unpaired, from the saved page.
+    val pagerState = key(spreads) {
+        rememberPagerState(initialPage = spreads.spreadOf(hooks.readingPosition().page)) { spreads.count }
+    }
+    val zoom = remember(spreads) { PageZoomState() }
 
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { page ->
+        snapshotFlow { pagerState.currentPage }.collect { spread ->
+            val page = if (spread == spreads.count - 1) spreads.pages(spread).last else spreads.firstPage(spread)
             currentHooks.onPageChanged(page)
-            currentHooks.onPositionChanged(ReadingPosition(page, 0f))
+            currentHooks.onPositionChanged(ReadingPosition(spreads.firstPage(spread), 0f))
         }
     }
     // A page that leaves the screen goes back to 1×.
@@ -83,21 +107,29 @@ fun PdfPager(
         snapshotFlow { pagerState.settledPage }.collect { page -> if (zoom.page != page) zoom.reset(page) }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onPlaced { overlay.coordinates = it },
+    ) {
         val area = with(density) {
             PageZoomState.Size(
                 width = constraints.maxWidth - (insets.calculateStartPadding(layoutDirection) + endInset).toPx(),
                 height = constraints.maxHeight - (topInset + insets.calculateBottomPadding()).toPx(),
             )
         }
-        // Each page as large as fits inside the bars, keeping its shape.
-        val fitted: (Int) -> PageZoomState.Size = { index ->
-            val ratio = pageSizes[index].aspectRatio
-            if (area.width / ratio <= area.height) {
-                PageZoomState.Size(area.width, area.width / ratio)
-            } else {
-                PageZoomState.Size(area.height * ratio, area.height)
-            }
+        // Each page (or pair, at one height) as large as fits inside the bars, keeping its shape.
+        val gapPx = with(density) { CadenDimens.PageGap.toPx() }
+        val fittedHeight: (Int) -> Float = { spread ->
+            val pages = spreads.pages(spread)
+            val ratios = pages.sumOf { pageSizes[it].aspectRatio.toDouble() }.toFloat()
+            minOf(area.height, (area.width - gapPx * (pages.count() - 1)) / ratios)
+        }
+        val fitted: (Int) -> PageZoomState.Size = { spread ->
+            val height = fittedHeight(spread)
+            val pages = spreads.pages(spread)
+            PageZoomState.Size(pages.sumOf { (pageSizes[it].aspectRatio * height).toDouble() }.toFloat() + gapPx * (pages.count() - 1), height)
         }
 
         var renderZoom by remember { mutableFloatStateOf(PdfZoomLevels.MIN) }
@@ -107,27 +139,31 @@ fun PdfPager(
                 renderZoom = value
             }
         }
-        LaunchedEffect(loader, pagerState, renderZoom, area) {
+        LaunchedEffect(loader, pagerState, renderZoom, area, withText) {
             snapshotFlow {
                 val visible = pagerState.layoutInfo.visiblePagesInfo.map { it.index }
-                (if (visible.isEmpty()) IntRange.EMPTY else visible.min()..visible.max()) to pagerState.currentPage
+                spreads.pagesIn(if (visible.isEmpty()) IntRange.EMPTY else visible.min()..visible.max()) to
+                    spreads.firstPage(pagerState.currentPage)
             }
                 .distinctUntilChanged()
                 .collectLatest { (visible, center) ->
-                    loader.renderWindow(visible, center) { index ->
-                        val scale = if (index == zoom.page) renderZoom else PdfZoomLevels.MIN
-                        (fitted(index).width * scale).roundToInt()
+                    loader.renderWindow(visible, center, withText) { index ->
+                        val spread = spreads.spreadOf(index)
+                        val scale = if (spread == zoom.page) renderZoom else PdfZoomLevels.MIN
+                        (pageSizes[index].aspectRatio * fittedHeight(spread) * scale).roundToInt()
                     }
                 }
         }
 
         LaunchedEffect(pagerState, hooks.jumps) {
             hooks.jumps.collect { jump ->
+                selection.clear()
                 val page = when (jump) {
                     is PdfJump.ToPage -> jump.page
+                    is PdfJump.ToPlace -> jump.page
                     is PdfJump.ToMatch -> jump.match.page
                 }
-                pagerState.scrollToPage(page.coerceIn(0, pageCount - 1))
+                pagerState.scrollToPage(spreads.spreadOf(page))
             }
         }
 
@@ -138,6 +174,7 @@ fun PdfPager(
             modifier = Modifier.fillMaxSize(),
         ) { index ->
             val size = fitted(index)
+            val gestureArea = remember { CoordinatesRef() }
             val zoomAround: (Float, Offset) -> Unit = { target, focus ->
                 zoom.zoomTo(index, target, focus, size.width, size.height, area)
             }
@@ -147,7 +184,7 @@ fun PdfPager(
                     .padding(insets)
                     .pinchToZoom(
                         key = index,
-                        panWithOneFinger = { zoom.page == index && zoom.zoomed },
+                        panWithOneFinger = { zoom.page == index && zoom.zoomed && !selection.dragging },
                         onStart = { zoom.gestureActive = true },
                         onTransform = { centroid, pan, factor ->
                             val focus = centroid - Offset(area.width / 2f, area.height / 2f)
@@ -159,7 +196,20 @@ fun PdfPager(
                     )
                     .pointerInput(index) {
                         detectTapGestures(
-                            onTap = { currentOnTap() },
+                            onTap = { position ->
+                                if (selection.selection != null) {
+                                    selection.clear()
+                                } else {
+                                    scope.tapPage(
+                                        loader, spots, gestureArea, position, CadenDimens.LinkTouchSlop.toPx(), currentOnLink, currentOnTap,
+                                    )
+                                }
+                            },
+                            onLongPress = { position ->
+                                if (selectAt(loader, selection, spots, gestureArea, position)) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            },
                             onDoubleTap = { tap ->
                                 val focus = tap - Offset(area.width / 2f, area.height / 2f)
                                 val from = if (zoom.page == index) zoom.zoom else PdfZoomLevels.MIN
@@ -177,17 +227,15 @@ fun PdfPager(
                                 }
                             },
                         )
-                    },
+                    }
+                    .onPlaced { gestureArea.coordinates = it },
                 contentAlignment = Alignment.Center,
             ) {
                 val scale = if (zoom.page == index) renderZoom else PdfZoomLevels.MIN
-                PdfPage(
-                    loader = loader,
-                    index = index,
-                    pageCount = pageCount,
-                    widthPx = (size.width * scale).roundToInt(),
-                    size = pageSizes[index],
-                    look = look,
+                // One page, or a pair side by side, zoomed and panned together.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(CadenDimens.PageGap),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .requiredSize(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
                         .graphicsLayer {
@@ -198,8 +246,40 @@ fun PdfPager(
                                 translationY = zoom.panY
                             }
                         },
-                )
+                ) {
+                    for (page in spreads.pages(index)) {
+                        val pageWidth = pageSizes[page].aspectRatio * size.height
+                        PdfPage(
+                            loader = loader,
+                            index = page,
+                            pageCount = pageCount,
+                            widthPx = (pageWidth * scale).roundToInt(),
+                            size = pageSizes[page],
+                            look = look,
+                            spots = spots,
+                            selection = selection,
+                            zoom = if (zoom.page == index) zoom.zoom else PdfZoomLevels.MIN,
+                            modifier = Modifier.requiredSize(with(density) { pageWidth.toDp() }, with(density) { size.height.toDp() }),
+                        )
+                    }
+                }
             }
+        }
+
+        val selected = selection.selection
+        val moving = pagerState.isScrollInProgress || zoom.gestureActive || selection.dragging
+        val selectedRect = overlay.coordinates?.takeIf { selected != null && !moving && spots.isPlaced(selected.page) }
+            ?.let { spots.boxIn(it, selected!!.page, selected.bounds) }
+        if (selected != null && selectedRect != null) {
+            SelectionToolbar(
+                rect = selectedRect,
+                topLimit = with(density) { (topInset + CadenDimens.ViewerBarHeight).toPx() },
+                onCopy = {
+                    onCopy(selected.text)
+                    selection.clear()
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         var pillVisible by remember { mutableStateOf(true) }
@@ -215,7 +295,7 @@ fun PdfPager(
                 }
         }
         PagePill(
-            currentPage = pagerState.currentPage,
+            currentPage = spreads.firstPage(pagerState.currentPage),
             pageCount = pageCount,
             visible = pillVisible,
             top = topInset + if (chromeVisible) CadenDimens.ViewerBarHeight else CadenDimens.PageGap,

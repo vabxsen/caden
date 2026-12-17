@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.util.BitSet
 
 /**
  * A text file ready to show.
@@ -13,6 +14,7 @@ import java.nio.charset.CodingErrorAction
  *   no single item is huge (a 10 MB file with no line breaks would otherwise be one item).
  * @property lineCount the file's own line count, for File info.
  * @property truncated true if only the first [MAX_BYTES] were read.
+ * @property continued which of [lines] go on in the next one (pieces of a very long line).
  */
 @Immutable
 class TextDocument(
@@ -20,8 +22,20 @@ class TextDocument(
     val lineCount: Int,
     val truncated: Boolean,
     val charset: Charset,
+    private val continued: BitSet = BitSet(),
 ) {
     val isEmpty: Boolean get() = lines.size == 1 && lines[0].isEmpty()
+
+    /** How many characters the text has (line breaks counted as one each). */
+    val charCount: Int get() = lines.sumOf { it.length } + lines.size - 1 - continued.cardinality()
+
+    /** The text as it was read, with each line break as `\n` and long lines whole again (for printing). */
+    fun fullText(): String = buildString(charCount.coerceAtLeast(0)) {
+        for (i in lines.indices) {
+            append(lines[i])
+            if (i < lines.size - 1 && !continued[i]) append('\n')
+        }
+    }
 
     companion object {
         /** The viewer reads at most this much of a file (the spec's 10 MB). */
@@ -58,6 +72,7 @@ class TextDocument(
         /** Splits into lines at `\r\n`, `\n` or `\r`, and splits long lines for display. */
         internal fun split(text: String, truncated: Boolean, charset: Charset): TextDocument {
             val lines = ArrayList<String>()
+            val continued = BitSet()
             var lineCount = 0
             var lineStart = 0
             var i = 0
@@ -67,7 +82,7 @@ class TextDocument(
                 if (c == '\n' || c == '\r') {
                     // Text that ends with a line break has no empty line after it.
                     if (!atEnd || lineStart < text.length || lineCount == 0) {
-                        addDisplayLines(text, lineStart, i, lines)
+                        addDisplayLines(text, lineStart, i, lines, continued)
                         lineCount++
                     }
                     if (!atEnd && c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
@@ -75,15 +90,16 @@ class TextDocument(
                 }
                 i++
             }
-            return TextDocument(lines, lineCount, truncated, charset)
+            return TextDocument(lines, lineCount, truncated, charset, continued)
         }
 
-        private fun addDisplayLines(text: String, start: Int, end: Int, into: MutableList<String>) {
+        private fun addDisplayLines(text: String, start: Int, end: Int, into: MutableList<String>, continued: BitSet) {
             var from = start
             while (end - from > MAX_LINE_CHARS) {
                 var to = from + MAX_LINE_CHARS
                 // Never split a surrogate pair (an emoji, say) across two items.
                 if (Character.isHighSurrogate(text[to - 1])) to--
+                continued.set(into.size)
                 into += text.substring(from, to)
                 from = to
             }

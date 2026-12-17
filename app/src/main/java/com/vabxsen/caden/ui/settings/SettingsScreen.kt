@@ -47,6 +47,7 @@ import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.data.settings.PdfPageMode
 import com.vabxsen.caden.data.settings.PdfScrollDirection
 import com.vabxsen.caden.data.settings.ReaderSettings
+import com.vabxsen.caden.data.settings.ThemeMode
 import com.vabxsen.caden.ui.components.CadenButton
 import com.vabxsen.caden.ui.components.CadenDialog
 import com.vabxsen.caden.ui.components.CadenSwitch
@@ -110,6 +111,21 @@ fun SettingsScreen(
         )
 
         state.reader?.let { reader ->
+            Spacer(Modifier.height(CadenDimens.SectionGap))
+            SectionLabel(stringResource(R.string.settings_appearance))
+            Spacer(Modifier.height(CadenDimens.LabelGap))
+            SettingTitle(stringResource(R.string.settings_theme))
+            Spacer(Modifier.height(CadenDimens.LabelGap))
+            ChoicePills(
+                choices = listOf(
+                    Choice(ThemeMode.SYSTEM, stringResource(R.string.settings_theme_system)),
+                    Choice(ThemeMode.DARK, stringResource(R.string.settings_theme_dark)),
+                    Choice(ThemeMode.LIGHT, stringResource(R.string.settings_theme_light)),
+                ),
+                selected = reader.theme,
+                onSelect = viewModel::setTheme,
+            )
+
             Spacer(Modifier.height(CadenDimens.SectionGap))
             ReadingSection(
                 reader = reader,

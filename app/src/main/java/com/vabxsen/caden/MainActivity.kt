@@ -1,28 +1,36 @@
 package com.vabxsen.caden
 
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vabxsen.caden.data.settings.SettingsRepository
 import com.vabxsen.caden.ui.navigation.CadenNavHost
-import com.vabxsen.caden.ui.theme.CadenTheme
+import com.vabxsen.caden.ui.theme.CadenScreenTheme
+import com.vabxsen.caden.ui.theme.applyCadenSystemBars
+import com.vabxsen.caden.ui.theme.holdFirstFrameUntil
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var settings: SettingsRepository
+
+    private var themeShown = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Dark-only app: light system-bar icons over transparent, edge-to-edge bars.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-        )
+        // Transparent, edge-to-edge bars; their icons follow the theme once it is known.
+        applyCadenSystemBars(dark = true)
         super.onCreate(savedInstanceState)
         setContent {
-            CadenTheme {
+            val theme by settings.theme.collectAsStateWithLifecycle(initialValue = null)
+            CadenScreenTheme(theme, onThemeShown = { themeShown = true }) {
                 CadenNavHost()
             }
         }
+        holdFirstFrameUntil { themeShown }
     }
 }

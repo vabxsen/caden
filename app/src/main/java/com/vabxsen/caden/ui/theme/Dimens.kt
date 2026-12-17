@@ -70,6 +70,9 @@ object CadenDimens {
     val ViewerBarTitleGap = 14.dp
     val ViewerBarActionGap = 8.dp
     val PageGap = 12.dp
+
+    /** PDF pages can be shown in pairs in landscape, or on windows at least this wide. */
+    val TwoPagesMinWidth = 600.dp
     val PagePillMargin = 12.dp
     val PagePillHorizontalPadding = 12.dp
     val PagePillVerticalPadding = 6.dp
@@ -112,6 +115,15 @@ object CadenDimens {
     val ChapterIndent = 16.dp
     val ThumbnailOutline = 2.dp
     val ThumbnailLabelGap = 4.dp
+
+    // PDF text selection and links
+    /** The drop drawn under each end of a selection (its touch area is [MinTouchTarget]). */
+    val SelectionHandle = 22.dp
+    /** The Copy bar: this far from the selected text, with this much room either side of its label. */
+    val SelectionToolbarGap = 8.dp
+    val SelectionToolbarPadding = 18.dp
+    /** A tap this close to a link (on screen) still opens it. */
+    val LinkTouchSlop = 8.dp
 
     // Browse
     val FolderIcon = 22.dp

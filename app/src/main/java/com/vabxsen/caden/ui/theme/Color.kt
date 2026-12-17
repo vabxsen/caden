@@ -2,11 +2,15 @@ package com.vabxsen.caden.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Design-system colour tokens (direction C: Tiles). Screens read these, never raw hex values. */
+/**
+ * Design-system colour tokens (direction C: Tiles), in a dark set and a light set with the same names. Screens
+ * read these, never raw hex values.
+ */
 @Immutable
 data class CadenColors(
     val background: Color,
@@ -15,6 +19,8 @@ data class CadenColors(
     val borderDashed: Color,
     val textPrimary: Color,
     val textSecondary: Color,
+    /** The brand accent: the logo dot, the current item, switches, focus and the cursor. */
+    val accent: Color,
     val pdf: Color,
     val onPdf: Color,
     val word: Color,
@@ -34,21 +40,29 @@ data class CadenColors(
     /** Text on paper (cell values, row numbers and column letters). */
     val onPaper: Color,
 ) {
-    /** The orange `pdf` colour doubles as the brand accent (logo dot, sliders, focus). */
-    val accent: Color get() = pdf
-
     /** Search matches: a translucent orange box, stronger for the current match. */
     val searchHit: Color get() = accent.copy(alpha = 0.35f)
     val searchHitCurrent: Color get() = accent.copy(alpha = 0.75f)
+
+    /** Selected PDF text: a lighter orange wash than a search match, so the text stays readable. */
+    val selection: Color get() = accent.copy(alpha = 0.28f)
+
+    /**
+     * "Dark page" is a reading mode, not part of the app's look: its page and ink keep the dark set's colours
+     * in both themes.
+     */
+    val darkPage: CadenColors get() = CadenDarkPalette
 }
 
-val CadenPalette = CadenColors(
+/** The dark set, Caden's default. Its accent is the PDF orange. */
+val CadenDarkPalette = CadenColors(
     background = Color(0xFF121316),
     surface = Color(0xFF1D1F24),
     border = Color(0xFF2A2D33),
     borderDashed = Color(0xFF3A3D45),
     textPrimary = Color(0xFFF5F6F8),
     textSecondary = Color(0xFFA3A8B4),
+    accent = Color(0xFFFF7A59),
     pdf = Color(0xFFFF7A59),
     onPdf = Color(0xFF17100D),
     word = Color(0xFF6C95FF),
@@ -66,15 +80,44 @@ val CadenPalette = CadenColors(
     onPaper = Color(0xFF121316),
 )
 
-internal val LocalCadenColors = staticCompositionLocalOf { CadenPalette }
+/**
+ * The light set (approved 2026-12-15): the same roles on a light background. The accent is a deeper orange so
+ * it reads on white; the type colours are a step deeper than the dark set's. On-colours and paper are unchanged.
+ */
+val CadenLightPalette = CadenColors(
+    background = Color(0xFFF1F2F5),
+    surface = Color(0xFFFFFFFF),
+    border = Color(0xFFDADDE3),
+    borderDashed = Color(0xFFB3B8C2),
+    textPrimary = Color(0xFF121316),
+    textSecondary = Color(0xFF5A606C),
+    accent = Color(0xFFB8401A),
+    pdf = Color(0xFFF0603A),
+    onPdf = CadenDarkPalette.onPdf,
+    word = Color(0xFF4F7BF5),
+    onWord = CadenDarkPalette.onWord,
+    excel = Color(0xFF17A56F),
+    onExcel = CadenDarkPalette.onExcel,
+    powerpoint = Color(0xFFC2820F),
+    onPowerpoint = CadenDarkPalette.onPowerpoint,
+    epub = Color(0xFF9A6BF0),
+    onEpub = CadenDarkPalette.onEpub,
+    other = Color(0xFF8A909C),
+    paper = CadenDarkPalette.paper,
+    paperHeader = CadenDarkPalette.paperHeader,
+    paperGrid = CadenDarkPalette.paperGrid,
+    onPaper = CadenDarkPalette.onPaper,
+)
+
+internal val LocalCadenColors = staticCompositionLocalOf { CadenDarkPalette }
 
 /** Material 3 scheme built only from Caden tokens, so no default M3 colour leaks into components. */
-internal fun CadenColors.toMaterialColorScheme(): ColorScheme = darkColorScheme(
-    primary = pdf,
+internal fun CadenColors.toMaterialColorScheme(dark: Boolean): ColorScheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+    primary = accent,
     onPrimary = onPdf,
-    primaryContainer = pdf,
+    primaryContainer = accent,
     onPrimaryContainer = onPdf,
-    inversePrimary = pdf,
+    inversePrimary = accent,
     secondary = word,
     onSecondary = onWord,
     secondaryContainer = surface,
@@ -92,10 +135,10 @@ internal fun CadenColors.toMaterialColorScheme(): ColorScheme = darkColorScheme(
     surfaceTint = background,
     inverseSurface = textPrimary,
     inverseOnSurface = background,
-    error = pdf,
+    error = accent,
     onError = onPdf,
     errorContainer = surface,
-    onErrorContainer = pdf,
+    onErrorContainer = accent,
     outline = border,
     outlineVariant = border,
     surfaceBright = border,

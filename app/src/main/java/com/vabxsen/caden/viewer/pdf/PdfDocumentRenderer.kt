@@ -3,7 +3,9 @@ package com.vabxsen.caden.viewer.pdf
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.PointF
 import android.graphics.RectF
+import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
 import androidx.core.graphics.createBitmap
 import com.vabxsen.caden.data.files.FileError
@@ -52,6 +54,25 @@ class PdfDocumentRenderer private constructor(
 
     /** True where this device can search the PDF's text (Android's newer PDF APIs). */
     val canSearch: Boolean get() = renderer.canSearch
+
+    /** True where pages have text to select and read aloud (the same newer APIs). */
+    val hasTextLayer: Boolean get() = renderer.canSearch
+
+    /** True where a copy without the password can be written, for printing a locked PDF (the same newer APIs). */
+    val canWriteUnlocked: Boolean get() = renderer.canWrite
+
+    /** Writes the document to [destination] without its password. False if it couldn't (or is closed). */
+    suspend fun writeUnlocked(destination: ParcelFileDescriptor): Boolean = withContext(dispatcher) {
+        if (closed || !renderer.canWrite) return@withContext false
+        try {
+            renderer.writeUnlocked(destination)
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
 
     /**
      * Bitmap size for page [index] rendered [widthPx] wide, capped at [MAX_BITMAP_SIDE] on the long
@@ -110,6 +131,36 @@ class PdfDocumentRenderer private constructor(
         }
     }
 
+    /** Page [index]'s text (at most [MAX_PAGE_TEXT] characters), or empty. */
+    suspend fun text(index: Int): String = onPage(index, "") { page ->
+        page.text().let { if (it.length > MAX_PAGE_TEXT) it.substring(0, MAX_PAGE_TEXT) else it }
+    }
+
+    /** Page [index]'s links, or none. Links to pages that don't exist are left out. */
+    suspend fun links(index: Int): List<PdfLink> = onPage(index, emptyList()) { page ->
+        page.links().filter { link ->
+            val target = link.target
+            link.bounds.isNotEmpty() && (target !is PdfLinkTarget.Page || target.page in 0 until pageCount)
+        }
+    }
+
+    /** The text on page [index] from [start] to [end] (page points); the same point twice picks a word. */
+    suspend fun select(index: Int, start: PointF, end: PointF): PdfTextSelection? = onPage(index, null) { page ->
+        page.select(start, end)?.let { PdfTextSelection(index, it.text, it.boxes) }
+    }
+
+    /** Runs [block] on page [index] on the render thread; [fallback] without a text layer, once closed or on error. */
+    private suspend fun <T> onPage(index: Int, fallback: T, block: (BackendPage) -> T): T = withContext(dispatcher) {
+        if (closed || !renderer.canSearch || index !in 0 until pageCount) return@withContext fallback
+        ensureActive()
+        try {
+            renderer.openPage(index).use(block)
+        } catch (_: RuntimeException) {
+            // A page the library can't read has no text; the rest of the document still works.
+            fallback
+        }
+    }
+
     /** Closes the renderer (and its descriptor) after any render in progress finishes. */
     override fun close() {
         closeScope.launch(dispatcher + NonCancellable) {
@@ -122,6 +173,9 @@ class PdfDocumentRenderer private constructor(
 
     companion object {
         const val MAX_BITMAP_SIDE = 4096
+
+        /** Longer page text is cut (screen readers and memory both suffer past this). */
+        const val MAX_PAGE_TEXT = 20_000
 
         private val closeScope = CoroutineScope(SupervisorJob())
 

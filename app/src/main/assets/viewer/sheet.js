@@ -28,6 +28,13 @@
   const DEFAULT_ROW_PX = 20;
   const MIN_ROW_PX = 18;
   const MAX_MATCHES = 10000;
+  /** Sheets with more cells than this (rows times columns, about 250 pages) are not printed. */
+  const MAX_PRINT_CELLS = 200000;
+  /** CSS pixels in an inch, and the paper's margins (10 mm a side, as in viewer.css). */
+  const CSS_PX_PER_INCH = 96;
+  const PRINT_MARGINS_PX = 2 * 10 / 25.4 * CSS_PX_PER_INCH;
+  /** A wide sheet shrinks to fit the paper's width, but not below this; wider ones lose columns on the right. */
+  const MIN_PRINT_ZOOM = 0.4;
   /** Text runs on over at most this many empty cells to its right. */
   const MAX_OVERFLOW_CELLS = 8;
   /** Cell keys: row * KEY + column (Excel has at most 16,384 columns). */
@@ -68,6 +75,9 @@
     if (index === active || !sheets[index]) return;
     show(index);
   };
+  window.Caden.preparePrint = preparePrint;
+  window.Caden.finishPrint = finishPrint;
+  window.Caden.setPrintPaper = setPrintPaper;
   window.Caden.search = runSearch;
   window.Caden.searchStep = function (forward) {
     const total = search.matches.length;
@@ -296,21 +306,7 @@
       return;
     }
 
-    const headerWidth = Math.max(32, String(m.maxR + 1).length * 8 + 14);
-    let total = headerWidth;
-    let html = '<colgroup><col style="width:' + headerWidth + 'px">';
-    for (let i = 0; i < m.cols.length; i++) {
-      html += '<col style="width:' + m.widths[i] + 'px">';
-      total += m.widths[i];
-    }
-    html += '</colgroup><thead><tr><th class="corner"></th>';
-    for (let i = 0; i < m.cols.length; i++) html += '<th>' + XLSX.utils.encode_col(m.cols[i]) + '</th>';
-    html += '</tr></thead><tbody class="spacer"><tr><td colspan="' + (m.cols.length + 1) + '"></td></tr></tbody>';
-
-    const table = document.createElement('table');
-    table.className = 'grid';
-    table.style.width = total + 'px';
-    table.innerHTML = html;
+    const table = gridTable(m, '<tbody class="spacer"><tr><td colspan="' + (m.cols.length + 1) + '"></td></tr></tbody>');
     root.appendChild(table);
 
     view = {
@@ -331,12 +327,82 @@
     }
   }
 
-  /** The HTML for chunk [k]: its rows, with merges, fills and search highlights. */
-  function chunkHtml(m, k) {
+  /** An empty grid for [m]: column widths, the row of column letters, then [bodies]. */
+  function gridTable(m, bodies) {
+    const headerWidth = Math.max(32, String(m.maxR + 1).length * 8 + 14);
+    let total = headerWidth;
+    let html = '<colgroup><col style="width:' + headerWidth + 'px">';
+    for (let i = 0; i < m.cols.length; i++) {
+      html += '<col style="width:' + m.widths[i] + 'px">';
+      total += m.widths[i];
+    }
+    html += '</colgroup><thead><tr><th class="corner"></th>';
+    for (let i = 0; i < m.cols.length; i++) html += '<th>' + XLSX.utils.encode_col(m.cols[i]) + '</th>';
+    html += '</tr></thead>' + bodies;
+
+    const table = document.createElement('table');
+    table.className = 'grid';
+    table.style.width = total + 'px';
+    table.innerHTML = html;
+    return table;
+  }
+
+  /**
+   * Builds a print copy of the sheet showing: every row, without search highlights, shown only on paper.
+   * False if the sheet is too big to print.
+   */
+  function preparePrint() {
+    finishPrint();
+    if (active < 0) return false;
+    const m = model(sheets[active]);
+    const box = document.createElement('div');
+    box.id = 'print';
+    box.className = 'print-only';
+    if (!m.rows.length || !m.cols.length) {
+      const message = document.createElement('p');
+      message.className = 'message';
+      message.textContent = strings.emptySheet || '';
+      box.appendChild(message);
+    } else {
+      if (m.rows.length * m.cols.length > MAX_PRINT_CELLS) return false;
+      let bodies = '';
+      for (let k = 0; k < m.chunkCount; k++) bodies += '<tbody>' + chunkHtml(m, k, true) + '</tbody>';
+      box.appendChild(gridTable(m, bodies));
+    }
+    document.body.appendChild(box);
+    document.body.classList.add('printing');
+    return true;
+  }
+
+  /**
+   * Called just before the print copy is drawn for the paper chosen ([widthMils] by [heightMils], thousandths
+   * of an inch): a sheet wider than the paper shrinks to fit (see [MIN_PRINT_ZOOM]). Long sheets run on to
+   * more pages, with the column letters repeated at the top of each.
+   */
+  function setPrintPaper(widthMils, heightMils) {
+    const table = document.querySelector('#print table.grid');
+    let zoom = 1;
+    if (table) {
+      const available = widthMils / 1000 * CSS_PX_PER_INCH - PRINT_MARGINS_PX;
+      const width = parseFloat(table.style.width);
+      if (width > available && available > 0) zoom = Math.max(MIN_PRINT_ZOOM, available / width);
+    }
+    document.documentElement.style.setProperty('--print-zoom', String(zoom));
+  }
+
+  /** Removes the print copy once the print screen has closed. */
+  function finishPrint() {
+    const box = document.getElementById('print');
+    if (box) box.remove();
+    document.body.classList.remove('printing');
+  }
+
+  /** The HTML for chunk [k]: its rows, with merges, fills and (unless [plain]) search highlights. */
+  function chunkHtml(m, k, plain) {
     const start = k * m.perChunk;
     const end = Math.min(m.rows.length, start + m.perChunk);
     const ncols = m.cols.length;
-    const matchSet = search.sets[active];
+    const matchSet = plain ? null : search.sets[active];
     const current = search.matches[search.index];
 
     // Merged cells in this chunk: the first cell of each merge spans it; the rest are skipped. A merge
