@@ -13,8 +13,10 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.vabxsen.caden.R
+import com.vabxsen.caden.data.db.MarkColor
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
@@ -206,6 +209,21 @@ internal class PdfPageSpots {
         return null
     }
 
+    /**
+     * The middle of what shows of page [index] between [top] and [bottom] (in [from]'s coordinates), in page points;
+     * null while it is off screen.
+     */
+    fun visibleCentre(from: LayoutCoordinates, index: Int, top: Float, bottom: Float): PointF? {
+        val size = pages[index]?.size ?: return null
+        val box = boxIn(from, index, RectF(0f, 0f, size.width.toFloat(), size.height.toFloat())) ?: return null
+        val visibleTop = maxOf(box.top, top)
+        val visibleBottom = minOf(box.bottom, bottom)
+        val left = maxOf(box.left, 0f)
+        val right = minOf(box.right, from.size.width.toFloat())
+        if (visibleTop >= visibleBottom || left >= right) return null
+        return hit(from, Offset((left + right) / 2f, (visibleTop + visibleBottom) / 2f))?.takeIf { it.page == index }?.point
+    }
+
     /** [box] (page points on page [index]) in [to]'s coordinates, or null while that page is off screen. */
     fun boxIn(to: LayoutCoordinates, index: Int, box: RectF): Rect? {
         val spot = pages[index] ?: return null
@@ -298,11 +316,19 @@ private fun SelectionHandle(start: Boolean, corner: PointF, scale: Float, zoom: 
 }
 
 /**
- * The bar over a selection, with Copy. It sits above the selected text (below it when there's no room under
- * [topLimit]) and stays within the screen. Shown only while nothing moves; [rect] is the selection on screen.
+ * The bar over a selection: Copy, then (where highlights can be added) the four highlight colours and Note. It sits
+ * above the selected text (below it when there's no room under [topLimit]) and stays within the screen. Shown only
+ * while nothing moves; [rect] is the selection on screen.
  */
 @Composable
-internal fun SelectionToolbar(rect: Rect, topLimit: Float, onCopy: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SelectionToolbar(
+    rect: Rect,
+    topLimit: Float,
+    onCopy: () -> Unit,
+    onHighlight: ((MarkColor) -> Unit)?,
+    onNote: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val colors = CadenTheme.colors
     Box(
         modifier = modifier.layout { measurable, constraints ->
@@ -325,8 +351,28 @@ internal fun SelectionToolbar(rect: Rect, topLimit: Float, onCopy: () -> Unit, m
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ToolbarButton(text = stringResource(R.string.pdf_copy), onClick = onCopy)
+            if (onHighlight != null) {
+                ToolbarDivider()
+                MarkColor.entries.forEach { color ->
+                    MarkSwatch(color = color, chosen = false, onClick = { onHighlight(color) })
+                }
+            }
+            if (onNote != null) {
+                ToolbarDivider()
+                ToolbarButton(text = stringResource(R.string.mark_note), onClick = onNote)
+            }
         }
     }
+}
+
+@Composable
+private fun ToolbarDivider() {
+    Box(
+        modifier = Modifier
+            .width(CadenDimens.ToolbarDivider)
+            .height(CadenDimens.ToolbarDividerHeight)
+            .background(CadenTheme.colors.border),
+    )
 }
 
 @Composable
@@ -348,8 +394,9 @@ internal class CoordinatesRef {
 }
 
 /**
- * A tap on the pages at [position] (in [area]'s coordinates): follows the link under it, allowing [slopPx] screen
- * pixels around each link, else [onPlainTap]. Links are usually read already; if not, they are read first.
+ * A tap on the pages at [position] (in [area]'s coordinates), allowing [slopPx] screen pixels around what it hits:
+ * a placed signature, a highlight, a form field that can be filled in, then a link, else [onPlainTap]. Links and
+ * fields are usually read already; if not, they are read first. [look] gives the page's marks and signatures.
  */
 internal fun CoroutineScope.tapPage(
     loader: PdfPageLoader,
@@ -357,6 +404,8 @@ internal fun CoroutineScope.tapPage(
     area: CoordinatesRef,
     position: Offset,
     slopPx: Float,
+    look: PdfLook,
+    markup: PdfMarkupHooks?,
     onLink: (PdfLinkTarget) -> Unit,
     onPlainTap: () -> Unit,
 ) {
@@ -366,8 +415,28 @@ internal fun CoroutineScope.tapPage(
         onPlainTap()
         return
     }
+    val slop = slopPx * hit.pointsPerPx
+    if (markup != null) {
+        look.signatures[hit.page]?.signatureAt(hit.point, slop)?.let {
+            markup.onSignature(it.id)
+            return
+        }
+        look.marks[hit.page]?.markAt(hit.point, slop)?.let {
+            markup.onMark(it.id)
+            return
+        }
+    }
     launch {
-        val link = loader.linkAt(hit.page, hit.point, slopPx * hit.pointsPerPx)
+        if (markup != null) {
+            // Fields need a firmer touch than links: only the field itself, as they often sit side by side.
+            loader.fieldAt(hit.page, hit.point, 0f)
+                ?.takeIf { it.type != PdfFieldType.SIGNATURE || markup.canSign }
+                ?.let {
+                    markup.onField(it)
+                    return@launch
+                }
+        }
+        val link = loader.linkAt(hit.page, hit.point, slop)
         if (link != null) onLink(link.target) else onPlainTap()
     }
 }

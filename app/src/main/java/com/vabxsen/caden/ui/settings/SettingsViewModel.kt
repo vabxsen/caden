@@ -9,6 +9,7 @@ import com.vabxsen.caden.data.defaults.DefaultApp
 import com.vabxsen.caden.data.defaults.DefaultViewerRepository
 import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.data.library.LibraryRepository
+import com.vabxsen.caden.data.markup.SignatureRepository
 import com.vabxsen.caden.data.settings.PdfPageMode
 import com.vabxsen.caden.data.settings.PdfScrollDirection
 import com.vabxsen.caden.data.settings.ReaderSettings
@@ -30,7 +31,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** One-off messages for the Settings snackbar. */
-enum class SettingsNotice { RECENTS_CLEARED }
+enum class SettingsNotice { RECENTS_CLEARED, SIGNATURE_DELETED }
 
 /** One file type and the app that opens it now. */
 @Immutable
@@ -61,6 +62,10 @@ data class SettingsUiState(
     val reader: ReaderSettings? = null,
     /** Clear recents is waiting for the user to confirm. */
     val confirmClearRecents: Boolean = false,
+    /** A signature is saved in Caden (for signing PDFs). */
+    val hasSignature: Boolean = false,
+    /** Deleting the saved signature is waiting for the user to confirm. */
+    val confirmDeleteSignature: Boolean = false,
 )
 
 @HiltViewModel
@@ -68,6 +73,7 @@ class SettingsViewModel @Inject constructor(
     private val defaults: DefaultViewerRepository,
     private val settings: SettingsRepository,
     private val library: LibraryRepository,
+    private val signatures: SignatureRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -82,6 +88,26 @@ class SettingsViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settings.settings.collect { reader -> _uiState.update { it.copy(reader = reader) } }
+        }
+        viewModelScope.launch {
+            signatures.signature.collect { signature -> _uiState.update { it.copy(hasSignature = signature != null) } }
+        }
+    }
+
+    /** Asks before deleting the saved signature. */
+    fun askDeleteSignature() {
+        _uiState.update { it.copy(confirmDeleteSignature = true) }
+    }
+
+    fun dismissDeleteSignature() {
+        _uiState.update { it.copy(confirmDeleteSignature = false) }
+    }
+
+    fun deleteSignature() {
+        _uiState.update { it.copy(confirmDeleteSignature = false) }
+        viewModelScope.launch {
+            appScope.async { signatures.delete() }.await()
+            _notices.send(SettingsNotice.SIGNATURE_DELETED)
         }
     }
 

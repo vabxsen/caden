@@ -74,11 +74,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val clearedMessage = stringResource(R.string.settings_recents_cleared)
+    val signatureDeletedMessage = stringResource(R.string.settings_signature_deleted)
     val currentOnMessage by rememberUpdatedState(onMessage)
     LaunchedEffect(viewModel) {
         viewModel.notices.collect { notice ->
             when (notice) {
                 SettingsNotice.RECENTS_CLEARED -> currentOnMessage(clearedMessage)
+                SettingsNotice.SIGNATURE_DELETED -> currentOnMessage(signatureDeletedMessage)
             }
         }
     }
@@ -143,6 +145,14 @@ fun SettingsScreen(
             icon = R.drawable.ic_x,
             onClick = viewModel::askClearRecents,
         )
+        if (state.hasSignature) {
+            Spacer(Modifier.height(CadenDimens.LabelGap))
+            CadenButton(
+                text = stringResource(R.string.settings_delete_signature),
+                icon = R.drawable.ic_trash,
+                onClick = viewModel::askDeleteSignature,
+            )
+        }
 
         Spacer(Modifier.height(CadenDimens.SectionGap))
         SectionLabel(stringResource(R.string.settings_about))
@@ -199,6 +209,22 @@ fun SettingsScreen(
         ) {
             Text(
                 text = stringResource(R.string.settings_clear_recents_body),
+                style = CadenTheme.type.body,
+                color = colors.textSecondary,
+            )
+        }
+    }
+
+    if (state.confirmDeleteSignature) {
+        CadenDialog(
+            title = stringResource(R.string.settings_delete_signature_title),
+            confirmLabel = stringResource(R.string.settings_delete_signature_confirm),
+            dismissLabel = stringResource(R.string.action_cancel),
+            onConfirm = viewModel::deleteSignature,
+            onDismiss = viewModel::dismissDeleteSignature,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_delete_signature_body),
                 style = CadenTheme.type.body,
                 color = colors.textSecondary,
             )

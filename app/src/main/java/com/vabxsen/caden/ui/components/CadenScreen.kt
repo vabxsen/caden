@@ -42,8 +42,10 @@ fun CadenScreen(
         modifier = modifier
             .fillMaxSize()
             .background(CadenTheme.colors.background)
-            .verticalScroll(rememberScrollState())
+            // Outside the scroll, so scrolled content is clipped below the status bar and the bar keeps the
+            // background colour.
             .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = CadenDimens.ScreenHorizontal)
             .padding(top = CadenDimens.ScreenTop),

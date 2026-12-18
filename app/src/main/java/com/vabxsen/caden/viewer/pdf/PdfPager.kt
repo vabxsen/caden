@@ -68,11 +68,16 @@ fun PdfPager(
     onTap: () -> Unit,
     onLink: (PdfLinkTarget) -> Unit,
     onCopy: (String) -> Unit,
+    markup: PdfMarkupHooks?,
+    placement: SignaturePlacementState?,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val currentOnLink by rememberUpdatedState(onLink)
+    val currentLook by rememberUpdatedState(look)
+    val currentMarkup by rememberUpdatedState(markup)
+    val currentPlacement by rememberUpdatedState(placement)
     val selection = remember(loader) { PdfSelectionState(loader) }
     val spots = remember { PdfPageSpots() }
     val overlay = remember { CoordinatesRef() }
@@ -142,17 +147,32 @@ fun PdfPager(
         LaunchedEffect(loader, pagerState, renderZoom, area, withText) {
             snapshotFlow {
                 val visible = pagerState.layoutInfo.visiblePagesInfo.map { it.index }
-                spreads.pagesIn(if (visible.isEmpty()) IntRange.EMPTY else visible.min()..visible.max()) to
-                    spreads.firstPage(pagerState.currentPage)
+                // A new generation (a form filled in) draws the pages again.
+                Triple(
+                    spreads.pagesIn(if (visible.isEmpty()) IntRange.EMPTY else visible.min()..visible.max()),
+                    spreads.firstPage(pagerState.currentPage),
+                    loader.generation,
+                )
             }
                 .distinctUntilChanged()
-                .collectLatest { (visible, center) ->
+                .collectLatest { (visible, center, _) ->
                     loader.renderWindow(visible, center, withText) { index ->
                         val spread = spreads.spreadOf(index)
                         val scale = if (spread == zoom.page) renderZoom else PdfZoomLevels.MIN
                         (pageSizes[index].aspectRatio * fittedHeight(spread) * scale).roundToInt()
                     }
                 }
+        }
+
+        // A signature to place starts in the middle of what shows of its page.
+        LaunchedEffect(placement) {
+            val placing = placement ?: return@LaunchedEffect
+            if (placing.bounds != null) return@LaunchedEffect
+            val centre = overlay.coordinates?.let {
+                spots.visibleCentre(it, placing.page, top = 0f, bottom = it.size.height.toFloat())
+            }
+            val pageSize = pageSizes.getOrNull(placing.page) ?: return@LaunchedEffect
+            placing.bounds = SignaturePlacementState.startBounds(placing.signature, pageSize, placing.field, centre)
         }
 
         LaunchedEffect(pagerState, hooks.jumps) {
@@ -197,16 +217,18 @@ fun PdfPager(
                     .pointerInput(index) {
                         detectTapGestures(
                             onTap = { position ->
-                                if (selection.selection != null) {
-                                    selection.clear()
-                                } else {
-                                    scope.tapPage(
-                                        loader, spots, gestureArea, position, CadenDimens.LinkTouchSlop.toPx(), currentOnLink, currentOnTap,
+                                when {
+                                    selection.selection != null -> selection.clear()
+                                    // Placing a signature: Place or Cancel finishes first.
+                                    currentPlacement != null -> Unit
+                                    else -> scope.tapPage(
+                                        loader, spots, gestureArea, position, CadenDimens.LinkTouchSlop.toPx(),
+                                        currentLook, currentMarkup, currentOnLink, currentOnTap,
                                     )
                                 }
                             },
                             onLongPress = { position ->
-                                if (selectAt(loader, selection, spots, gestureArea, position)) {
+                                if (currentPlacement == null && selectAt(loader, selection, spots, gestureArea, position)) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
                             },
@@ -259,6 +281,7 @@ fun PdfPager(
                             spots = spots,
                             selection = selection,
                             zoom = if (zoom.page == index) zoom.zoom else PdfZoomLevels.MIN,
+                            placement = placement,
                             modifier = Modifier.requiredSize(with(density) { pageWidth.toDp() }, with(density) { size.height.toDp() }),
                         )
                     }
@@ -277,6 +300,18 @@ fun PdfPager(
                 onCopy = {
                     onCopy(selected.text)
                     selection.clear()
+                },
+                onHighlight = markup?.takeIf { it.canMark }?.let { hooks ->
+                    { color ->
+                        hooks.onHighlight(selected, color)
+                        selection.clear()
+                    }
+                },
+                onNote = markup?.takeIf { it.canMark }?.let { hooks ->
+                    {
+                        hooks.onNote(selected)
+                        selection.clear()
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )

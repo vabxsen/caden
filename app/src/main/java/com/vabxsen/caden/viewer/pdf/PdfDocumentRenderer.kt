@@ -61,11 +61,17 @@ class PdfDocumentRenderer private constructor(
     /** True where a copy without the password can be written, for printing a locked PDF (the same newer APIs). */
     val canWriteUnlocked: Boolean get() = renderer.canWrite
 
+    /** True if the PDF has form fields this device can fill in. */
+    val canFillForms: Boolean get() = renderer.hasForms && renderer.canWrite
+
+    /** True where highlights, notes and signatures can be written into a saved copy. */
+    val canWriteMarkup: Boolean get() = renderer.canAnnotate && renderer.canWrite
+
     /** Writes the document to [destination] without its password. False if it couldn't (or is closed). */
     suspend fun writeUnlocked(destination: ParcelFileDescriptor): Boolean = withContext(dispatcher) {
         if (closed || !renderer.canWrite) return@withContext false
         try {
-            renderer.writeUnlocked(destination)
+            renderer.write(destination, removePassword = true)
             true
         } catch (_: IOException) {
             false
@@ -73,6 +79,45 @@ class PdfDocumentRenderer private constructor(
             false
         }
     }
+
+    /**
+     * "Save a copy": writes the document, with its form entries and [markup] (page index to what goes on it), to
+     * [destination]. A locked PDF stays locked. The mark-up is added just for the write and taken off again, so the
+     * open document (which Caden draws its own marks over) is as it was. False if it couldn't be written.
+     */
+    internal suspend fun writeCopy(destination: ParcelFileDescriptor, markup: Map<Int, List<PageMarkup>>): Boolean =
+        withContext(dispatcher) {
+            val withMarkup = markup.filter { (index, items) -> items.isNotEmpty() && index in 0 until pageCount }
+            if (closed || !renderer.canWrite || (withMarkup.isNotEmpty() && !renderer.canAnnotate)) return@withContext false
+            val added = ArrayList<Pair<Int, AddedMarkup>>()
+            try {
+                for ((index, items) in withMarkup) {
+                    renderer.openPage(index).use { page -> added += index to page.addMarkup(items) }
+                }
+                renderer.write(destination, removePassword = false)
+                true
+            } catch (_: IOException) {
+                false
+            } catch (_: RuntimeException) {
+                false
+            } finally {
+                for ((index, item) in added.asReversed()) {
+                    try {
+                        renderer.openPage(index).use { page -> page.removeMarkup(item) }
+                    } catch (_: RuntimeException) {
+                        // Left on the page: it then shows under Caden's own marks until the file is reopened.
+                    }
+                }
+            }
+        }
+
+    /** Page [index]'s form fields, or none (no forms, closed, or a page the library can't read). */
+    suspend fun formFields(index: Int): List<PdfFormField> =
+        if (!renderer.hasForms) emptyList() else onPage(index, emptyList()) { page -> page.formFields(index) }
+
+    /** Fills in or clicks a form field. False if it didn't take. */
+    suspend fun applyFormEdit(edit: PdfFormEdit): Boolean =
+        renderer.hasForms && onPage(edit.page, false) { page -> page.applyFormEdit(edit) }
 
     /**
      * Bitmap size for page [index] rendered [widthPx] wide, capped at [MAX_BITMAP_SIDE] on the long

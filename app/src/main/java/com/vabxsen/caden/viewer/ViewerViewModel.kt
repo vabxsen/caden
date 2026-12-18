@@ -17,6 +17,8 @@ import com.vabxsen.caden.data.files.pdf.PdfNavigation
 import com.vabxsen.caden.data.files.pdf.PdfOutlineEntry
 import com.vabxsen.caden.data.library.LibraryRepository
 import com.vabxsen.caden.data.library.RecordResult
+import com.vabxsen.caden.data.markup.MarkRepository
+import com.vabxsen.caden.data.markup.SignatureRepository
 import com.vabxsen.caden.data.settings.PdfPageMode
 import com.vabxsen.caden.data.settings.PdfScrollDirection
 import com.vabxsen.caden.data.settings.SettingsRepository
@@ -28,6 +30,7 @@ import com.vabxsen.caden.viewer.pdf.PageSize
 import com.vabxsen.caden.viewer.pdf.PdfBackends
 import com.vabxsen.caden.viewer.pdf.PdfDocumentRenderer
 import com.vabxsen.caden.viewer.pdf.PdfJump
+import com.vabxsen.caden.viewer.pdf.PdfMarkupController
 import com.vabxsen.caden.viewer.pdf.PdfMatch
 import com.vabxsen.caden.viewer.pdf.PdfMatches
 import com.vabxsen.caden.viewer.pdf.PdfPageLoader
@@ -69,11 +72,12 @@ sealed interface ViewerContent {
     /**
      * A PDF ready to scroll. [canSearch] where the device can search its text. [outline] once read (empty if the
      * file has none); null while it is being read. [canPrint] unless it was opened with a password on a device
-     * that can't write it out without one.
+     * that can't write it out without one. [markup] holds its highlights, notes, form entries and signatures.
      */
     @Immutable
     data class Pdf(
         val loader: PdfPageLoader,
+        val markup: PdfMarkupController,
         val pageSizes: List<PageSize>,
         val canSearch: Boolean,
         val outline: List<PdfOutlineEntry>? = null,
@@ -206,6 +210,8 @@ class ViewerViewModel @Inject constructor(
     private val files: FileRepository,
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
+    private val marks: MarkRepository,
+    private val signatures: SignatureRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
@@ -233,6 +239,9 @@ class ViewerViewModel @Inject constructor(
     val pdfPage: StateFlow<Int?> = currentPage.asStateFlow()
     private val currentZoom = MutableStateFlow<Float?>(null)
     private val libraryUri = MutableStateFlow<String?>(null)
+
+    /** The key a PDF's highlights are kept under: its Recents entry, or the address it came from if it has none. */
+    private val markKey = MutableStateFlow<String?>(null)
 
     /** EPUB: where the reader is (CFI) and how far through, 0 to 100. Saved like a PDF's page. */
     private val bookPosition = MutableStateFlow<Pair<String, Int>?>(null)
@@ -722,12 +731,16 @@ class ViewerViewModel @Inject constructor(
             when (val result = recording.await()) {
                 is RecordResult.Recorded -> {
                     libraryUri.value = result.uri
+                    markKey.value = result.uri
                     library.observe(result.uri).collect { entry ->
                         _uiState.update { it.copy(libraryUri = entry?.uri, starred = entry?.starred == true) }
                     }
                 }
-                RecordResult.TooLarge -> _notices.send(ViewerNotice.TOO_LARGE_FOR_RECENTS)
-                RecordResult.Failed -> Unit
+                RecordResult.TooLarge -> {
+                    markKey.value = file.uri.toString()
+                    _notices.send(ViewerNotice.TOO_LARGE_FOR_RECENTS)
+                }
+                RecordResult.Failed -> markKey.value = file.uri.toString()
             }
         }
     }
@@ -798,6 +811,14 @@ class ViewerViewModel @Inject constructor(
                 readNavigation(file, password, pdfLoader)
                 ViewerContent.Pdf(
                     loader = pdfLoader,
+                    markup = PdfMarkupController(
+                        loader = pdfLoader,
+                        scope = viewModelScope,
+                        markRepository = marks,
+                        signatureRepository = signatures,
+                        files = files,
+                        fileKey = markKey.filterNotNull(),
+                    ),
                     pageSizes = document.pageSizes,
                     canSearch = document.canSearch,
                     canPrint = password == null || document.canWriteUnlocked,

@@ -6,7 +6,10 @@ import android.graphics.RectF
 import android.util.LruCache
 import androidx.core.net.toUri
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import com.vabxsen.caden.data.files.pdf.PdfLinkDestination
 import com.vabxsen.caden.data.files.pdf.PdfNavigation
 import com.vabxsen.caden.data.files.pdf.PdfPageLink
@@ -26,7 +29,9 @@ import kotlin.math.abs
  *   cancelled.
  * - Thumbnails have their own, smaller cache, so the thumbnails sheet never pushes out the pages.
  * - Once the visible pages are drawn, their links are read (for taps) and, while a screen reader or other
- *   accessibility service is on, their text (for [text]).
+ *   accessibility service is on, their text (for [text]). In a PDF with a form, their fields too ([fields]).
+ * - Filling in a form changes how pages look: [invalidate] moves on to a new [generation], and pages are drawn
+ *   again (the old bitmap stays on screen until the new one is ready).
  *
  * Main-thread API except for the caches, which are thread-safe.
  */
@@ -44,6 +49,13 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     /** Bitmaps for the pages on screen. Compose reads this, so a finished render shows at once. */
     private val shown = mutableStateMapOf<Int, Bitmap>()
 
+    /** The [generation] each bitmap in [shown] was drawn in. */
+    private val shownGeneration = HashMap<Int, Int>()
+
+    /** Goes up when the document changes (a form field filled in); bitmaps from before are drawn again. */
+    var generation by mutableIntStateOf(0)
+        private set
+
     /** Pages whose render threw; they keep their placeholder instead of retrying forever. */
     private val failed = mutableSetOf<Int>()
 
@@ -53,16 +65,52 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     /** The text of the pages on screen, while it is wanted. Compose reads this (screen reader text). */
     private val shownText = mutableStateMapOf<Int, String>()
 
+    private val fieldCache = LruCache<Int, List<PdfFormField>>(TEXT_CACHE_PAGES)
+
+    /** The form fields of the pages on screen, in a PDF with a form. Compose reads this (fields are tinted). */
+    private val shownFields = mutableStateMapOf<Int, List<PdfFormField>>()
+
     val pageCount: Int get() = document.pageCount
 
     /**
      * Best bitmap for page [index] at [widthPx]: the on-screen one (possibly another size, scaled until
      * the sharper one is ready), else a prefetched one from the cache. Null means "show a placeholder".
      */
-    fun bitmap(index: Int, widthPx: Int): Bitmap? = shown[index] ?: cache.get(PageKey(index, widthPx))
+    fun bitmap(index: Int, widthPx: Int): Bitmap? = shown[index] ?: cache.get(PageKey(index, widthPx, generation))
 
     /** Page [index]'s text once read (only while [renderWindow] is asked for text), else null. */
     fun text(index: Int): String? = shownText[index]
+
+    /** Page [index]'s form fields once read (while it is on screen), else none. */
+    fun fields(index: Int): List<PdfFormField> = shownFields[index].orEmpty()
+
+    /** The fillable field under [point] (page points) on page [index], allowing [slop] points around each. */
+    suspend fun fieldAt(index: Int, point: PointF, slop: Float): PdfFormField? {
+        if (!document.canFillForms) return null
+        return formFields(index)
+            .filter { it.fillable }
+            .mapNotNull { field ->
+                val distance = distanceTo(field.bounds, point)
+                if (distance <= slop) field to distance else null
+            }
+            .minByOrNull { it.second }?.first
+    }
+
+    /**
+     * The document changed (a form field was filled in): draws pages again and reads their fields again. Old
+     * bitmaps stay on screen until the new ones are ready.
+     */
+    fun invalidate() {
+        generation++
+        fieldCache.evictAll()
+        cache.evictAll()
+        thumbnails.evictAll()
+    }
+
+    private suspend fun formFields(index: Int): List<PdfFormField> {
+        fieldCache.get(index)?.let { return it }
+        return document.formFields(index).also { fieldCache.put(index, it) }
+    }
 
     /**
      * Caden's own reader of the file's outline and link annotations, once the view model has opened it (null until
@@ -112,13 +160,26 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
         val onScreen = visible.filter { it in 0..lastPage }.sortedBy { abs(it - center) }
 
         // Forget pages that left the screen; the cache still has them if there was room.
-        shown.keys.filter { it !in onScreen }.forEach { shown.remove(it) }
+        shown.keys.filter { it !in onScreen }.forEach {
+            shown.remove(it)
+            shownGeneration.remove(it)
+        }
 
         for (index in onScreen) {
             val widthPx = widthFor(index)
             if (widthPx <= 0) continue
+            val drawnIn = generation
             val bitmap = sharpBitmap(index, widthPx) ?: continue
             if (shown[index] !== bitmap) shown[index] = bitmap
+            shownGeneration[index] = drawnIn
+        }
+
+        shownFields.keys.filter { it !in onScreen }.forEach { shownFields.remove(it) }
+        if (document.canFillForms) {
+            for (index in onScreen) {
+                val fields = formFields(index)
+                if (shownFields[index] != fields) shownFields[index] = fields
+            }
         }
 
         // Links and text are quick next to drawing, so they come right after the visible pages.
@@ -140,14 +201,14 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
             // Skip prefetching pages too big to stay in the cache (zoomed in, or landscape on a small heap).
             val (w, h) = document.bitmapSize(index, widthPx)
             if (w.toLong() * h * BYTES_PER_PIXEL > cache.maxSize() / 3) break
-            if (cache.get(PageKey(index, widthPx)) == null) renderPage(index, widthPx)
+            if (cache.get(PageKey(index, widthPx, generation)) == null) renderPage(index, widthPx)
         }
     }
 
     /** A small render of page [index], [widthPx] wide, for the thumbnails sheet. */
     suspend fun thumbnail(index: Int, widthPx: Int): Bitmap? {
         if (widthPx <= 0 || index in failed) return null
-        val key = PageKey(index, widthPx)
+        val key = PageKey(index, widthPx, generation)
         thumbnails.get(key)?.let { return it }
         return try {
             document.render(index, widthPx) { bitmap -> thumbnails.put(key, bitmap) }
@@ -164,15 +225,16 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     /** A bitmap of page [index] at [widthPx], from screen, cache or a fresh render. */
     private suspend fun sharpBitmap(index: Int, widthPx: Int): Bitmap? {
         val (targetWidth, _) = document.bitmapSize(index, widthPx)
-        shown[index]?.takeIf { it.width == targetWidth }?.let { return it }
-        cache.get(PageKey(index, widthPx))?.let { return it }
+        shown[index]?.takeIf { it.width == targetWidth && shownGeneration[index] == generation }?.let { return it }
+        cache.get(PageKey(index, widthPx, generation))?.let { return it }
         return renderPage(index, widthPx)
     }
 
     private suspend fun renderPage(index: Int, widthPx: Int): Bitmap? {
         if (index in failed) return null
+        val key = PageKey(index, widthPx, generation)
         return try {
-            document.render(index, widthPx) { bitmap -> cache.put(PageKey(index, widthPx), bitmap) }
+            document.render(index, widthPx) { bitmap -> cache.put(key, bitmap) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: OutOfMemoryError) {
@@ -189,7 +251,10 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
     /** Drops cached bitmaps and closes the document. */
     fun close() {
         shown.clear()
+        shownGeneration.clear()
         shownText.clear()
+        shownFields.clear()
+        fieldCache.evictAll()
         linkCache.evictAll()
         textCache.evictAll()
         cache.evictAll()
@@ -197,7 +262,7 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
         document.close()
     }
 
-    private data class PageKey(val index: Int, val widthPx: Int)
+    private data class PageKey(val index: Int, val widthPx: Int, val generation: Int)
 
     private companion object {
         const val BYTES_PER_PIXEL = 4
@@ -217,13 +282,6 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
 
         fun PdfLink.overlaps(other: PdfLink): Boolean =
             bounds.any { box -> other.bounds.any { RectF.intersects(box, it) } }
-
-        /** How far [point] is from [box] (0 inside it). */
-        fun distanceTo(box: RectF, point: PointF): Float {
-            val dx = maxOf(box.left - point.x, 0f, point.x - box.right)
-            val dy = maxOf(box.top - point.y, 0f, point.y - box.bottom)
-            return kotlin.math.hypot(dx, dy)
-        }
 
         /** 1/[fraction] of the app's max heap. */
         fun cacheBytes(fraction: Int): Int =

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.Os
@@ -151,6 +152,45 @@ class FileRepository @Inject constructor(
             FileResult.Success(copyToTemp(descriptor))
         } catch (_: IOException) {
             FileResult.Failure(FileError.Corrupt)
+        }
+    }
+
+    /**
+     * Opens [uri], a new file the user just named in the system's save screen, for writing from the start.
+     * Read-write first ("rwt"), which some writers need, then write-only for providers that offer only that.
+     */
+    suspend fun openForWrite(uri: Uri): FileResult<ParcelFileDescriptor> = withContext(Dispatchers.IO) {
+        for (mode in WRITE_MODES) {
+            val descriptor = try {
+                resolver.openFileDescriptor(uri, mode)
+            } catch (_: SecurityException) {
+                return@withContext FileResult.Failure(FileError.PermissionLost)
+            } catch (_: FileNotFoundException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IllegalStateException) {
+                null
+            } catch (_: UnsupportedOperationException) {
+                null
+            }
+            if (descriptor != null) return@withContext FileResult.Success(descriptor)
+        }
+        FileResult.Failure(FileError.NotFound)
+    }
+
+    /** Deletes [uri], a file Caden just created that couldn't be written, so no empty file is left behind. */
+    suspend fun deleteCreated(uri: Uri) = withContext(Dispatchers.IO) {
+        try {
+            DocumentsContract.deleteDocument(resolver, uri)
+        } catch (_: FileNotFoundException) {
+            // Already gone.
+        } catch (_: SecurityException) {
+            // Not Caden's to delete after all; it stays, empty.
+        } catch (_: IllegalArgumentException) {
+            // Not a document URI.
+        } catch (_: UnsupportedOperationException) {
+            // The provider can't delete.
         }
     }
 
@@ -406,6 +446,9 @@ class FileRepository @Inject constructor(
     }
 
     private companion object {
+        /** How a new file is opened for writing, in order of preference (see [openForWrite]). */
+        val WRITE_MODES = listOf("rwt", "w")
+
         const val INBOX_DIR = "inbox"
         const val PART_SUFFIX = ".part"
         const val INBOX_KEY_BYTES = 8

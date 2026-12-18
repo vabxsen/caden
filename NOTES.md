@@ -30,7 +30,24 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   decide). Checked on the Android 17 emulator: copying PDF text, a link jumping to its page, the PDF and EPUB
   contents, printing a PDF, a Word file, a sheet and a text file to "Save as PDF", and switching between the
   dark, light and System themes, including while a document is open.
-- Next: Phase 8 (Mark-up).
+- **Phase 8 (Mark-up): built**, not committed yet. `assembleDebug`, `lint` (0 errors; warnings are the dependency
+  versions only) and the unit tests pass (new: mark boxes, signature scaling, note layout and wrapping, Helvetica
+  widths, ink shapes and smoothing). Checked on the Android 17 emulator: highlight and note kept after reopening;
+  every form field type; drawing, placing, moving and removing a signature; Save a copy opened in Google Drive's
+  PDF viewer with the form entries, highlights, notes and signature; the leave prompt; dark page; deleting the
+  saved signature in Settings. Room is at v4 (`app/schemas/.../4.json`).
+- **Phase 9 (Polish and release): built**, not committed yet. `assembleDebug`, `assembleRelease`, `lint` (0 errors;
+  warnings are the dependency versions only) and 142 unit tests pass. Checked on the Android 17 emulator:
+  - Release APK 3.6 MB (R8 and resource shrinking). Every format, Highlights and notes, Sign and Save a copy work
+    in the release build.
+  - Cold start of the release build to Home: 0.52 to 0.95 s over 20 launches, mostly 0.6 to 0.7 s.
+  - A scripted 10-minute session on the debug build (every format, the damaged, locked, empty and unsupported
+    files, rotation, leaving and coming back, every tab, Search): no crashes, no ANRs, and no StrictMode reports
+    once StrictMode's own garbage collections were allowed (below).
+  - Memory (PSS of Caden's own process) stayed between 170 and 270 MB with no growth over four rounds; a
+    500-page PDF scrolled to the end, jumped to page 497 and shown as thumbnails stayed near 250 MB.
+  - The checkpoint itself (release APK, cold start and the 10-minute session) is still to run on a real phone.
+- All nine phases are built. Next: the user's own release key (see Phase 9 decisions).
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -410,6 +427,71 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **The Android 15 PDF backend** checks for extension S 13 as well as the API level. Android 15 always has it, so
   the check changes nothing on a phone; it tells lint what the text, link and selection helpers need.
 
+## Phase 8 decisions
+- **Writing mark-up into copies uses Android's own PDF APIs** (the user's choice, Dec 17, 2026), no PDF library.
+  Highlight colours: PDF orange, Word blue, Excel green, and yellow `#FFD43B` (the user's choice), drawn at about
+  40% over the page on screen.
+- **Highlights and notes** are kept in Room (`pdf_marks`, AutoMigration 3 to 4), keyed by the file's library
+  address (its Recents entry), or by the opened address when the file couldn't be recorded. They stay when the file
+  is removed from Recents, and are lost if the entry is replaced because the file went stale. Making one needs text
+  selection (Android 15, or 11 to 14 with extension S 13). A note on its own is a yellow highlight with a note.
+  Tap a highlight for its sheet (colour, edit note, copy, delete); More > Highlights and notes lists them all.
+  The note mark sits in the page's right margin, level with the highlight's last line, so it covers no text.
+- **Rendering annotations**: pages now render with Android's annotation flags on, so a PDF's own highlights and
+  notes show.
+- **Forms** use `PdfRenderer`'s form APIs (Android 15, or 11 to 14 with extension S 13). Caden washes fillable
+  fields in a pale blue (not on dark page). Text fields open a dialog, tick boxes and radio buttons toggle on tap,
+  drop-downs and lists open a sheet. Form entries live in memory until a copy is saved.
+- **Signatures** are drawn once on a pad and kept as normalised strokes in `noBackupFilesDir/signature.json`
+  (never backed up); Settings > Library > Delete saved signature removes it. More > Sign places it on the page in
+  view; drag to move, drag the corner to resize (aspect kept), Place. Tapping a placed signature moves or removes
+  it. Placed signatures live in memory until a copy is saved. Drawn signatures only, not digital signatures.
+- **Save a copy** goes through `ACTION_CREATE_DOCUMENT` ("name (filled)", "(signed)" or "(marked up)"); the original
+  is never written. The mark-up is added to the open document, written, then taken off again. A failed copy is
+  deleted. A copy of a locked PDF keeps its password. Back with unsaved form entries or signatures asks to save a
+  copy first; highlights and notes are kept either way. The "Saved a copy" snackbar's Open opens the copy.
+- **Highlights** become highlight annotations (full colour, Multiply blend, as other apps draw them).
+- **Notes become one text box (FreeText) per line.** Android writes a text box's text on one line and picks its
+  size to fill the box (from a fixed set: 9, 10, 12...), and it drops line breaks, so a long note in one box came out
+  at 4 pt. Caden wraps the note itself (Helvetica widths) and writes each line in a box just wide enough for it at
+  10 pt; the boxes overlap by their 1 pt border. In other apps a long note is a stack of tinted strips, each its own
+  annotation. Android draws a black 1 pt border that can't be changed.
+- **Signatures become a filled path** (round dots and bars, all wound the same way) in the page content, coloured
+  near black. Android rounds path points to whole points, so the ink is slightly coarse when zoomed. A matrix
+  (`PdfPageObject.transform`, 100x points scaled back) was tried: Android writes the six values in the wrong order
+  and the ink collapsed to a line, so it isn't used. The strokes are smoothed (the same curves as on screen)
+  before they are written.
+- **Which Android can write what**: form-only copies need Android 15, or 11 to 14 with extension S 13. Copies with
+  highlights, notes or signatures need Android 16 QPR2 (API 36.1), or 11 to 14 with extension S 18:
+  `PdfRenderer.Page` has the annotation calls only from 36.1 (the API database lists no extension for it), so
+  Android 15 and 16 can't, whatever their extensions. Elsewhere Save a copy is hidden when there is mark-up.
+- **The snackbar's action** uses the background colour, so it reads on the snackbar in both themes.
+
+## Phase 9 decisions
+- **StrictMode allows explicit garbage collection** (Android 14 and later, debug builds only). The VM policy's
+  activity-leak check calls `System.gc()` itself each time an activity closes, and the thread policy then
+  reported it as Caden's: 42 reports in the 10-minute session, all from StrictMode. Caden never asks for one.
+  Every other check stays on.
+- **Release signing**: the build has no signing config, so `assembleRelease` gives `app-release-unsigned.apk`.
+  A store release needs the user's own key, which Caden's build doesn't create or hold. For testing, a copy signed
+  with the debug key (`caden-release-debug-signed.apk`, beside it; zipalign and apksigner from build-tools) installs
+  over the debug build and keeps its data.
+- **Status bar backdrop** (the user's choice, Dec 18, 2026): Home, Settings and Licences scrolled their content
+  behind the status bar icons, which the bar's transparency left showing. Their status bar padding now sits outside
+  the scroll, so content is clipped at the bar's edge and the bar shows the screen's own `background` colour, as
+  the list screens (Browse, Starred, type lists, folders, Search) already did. Nothing changes until the screen
+  scrolls. At 200% font the system clock is taller than the bar and hangs a few pixels below it.
+- **The empty-folder line** now reads "No files here that Caden can open" (it still listed only the Phase 4
+  types after PowerPoint and EPUB joined).
+- **Reading the saved signature** is a pure function (`Signature.decodeOrNull`), unit-tested: a damaged or
+  impossible file is ignored, and a newer file with extra fields still reads.
+- **Skipped frames** in the session were all moments when the whole emulator stalled (Android's own processes
+  skipped the same frames at the same time), during rotation.
+- **epub.js logs a console warning** ("unload is not allowed") in the WebView; it changes nothing.
+- **`p4/locked.docx`** on the test emulator is a bare container header, not a real locked file, so "This file
+  looks damaged" is right for it. Real locked .docx files are covered by unit tests; real locked .doc and .xls
+  files were checked on the emulator in Phase 6.
+
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
@@ -460,4 +542,8 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **PDF selection** stays on one page; a passage across a page break is copied in two goes.
 - **Printing a sheet** prints values, fills and widths, as on screen; a merged cell's text is cut at the cell's
   edge as on screen.
-- Viewing only; no editing in v1.
+- **Android never reports a PDF's signature boxes** as form fields, so tapping one does nothing; sign from the menu.
+- **Notes in a saved copy use Helvetica**, so text outside Western European characters won't show in them.
+- **Form entries and placed signatures are lost** if Android ends Caden before a copy is saved.
+- **Cold start was timed on the emulator**; the phone is the checkpoint.
+- **Mark-up is PDF only**; other formats are view-only. The original file is never changed.

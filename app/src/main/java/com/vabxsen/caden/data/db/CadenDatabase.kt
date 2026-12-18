@@ -14,18 +14,21 @@ import javax.inject.Singleton
 
 /**
  * Caden's library. The schema is exported to `app/schemas` so later versions can migrate it.
- * Version 2 (Phase 5) adds the folders granted in Browse; version 3 (Phase 6) the EPUB reading position.
+ * Version 2 (Phase 5) adds the folders granted in Browse; version 3 (Phase 6) the EPUB reading position;
+ * version 4 (Phase 8) PDF highlights and notes.
  */
 @Database(
-    entities = [RecentFile::class, GrantedFolder::class],
-    version = 3,
+    entities = [RecentFile::class, GrantedFolder::class, PdfMark::class],
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class CadenDatabase : RoomDatabase() {
     abstract fun recentFiles(): RecentFileDao
 
     abstract fun grantedFolders(): GrantedFolderDao
+
+    abstract fun pdfMarks(): PdfMarkDao
 }
 
 @Module
@@ -41,4 +44,7 @@ object DatabaseModule {
 
     @Provides
     fun grantedFolderDao(database: CadenDatabase): GrantedFolderDao = database.grantedFolders()
+
+    @Provides
+    fun pdfMarkDao(database: CadenDatabase): PdfMarkDao = database.pdfMarks()
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldDecorator
@@ -113,7 +114,8 @@ fun CadenSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifie
 
 /**
  * A small dialog on `surface`: a title, [content], then Cancel and a confirm button (orange text).
- * The confirm button is greyed out while [confirmEnabled] is false.
+ * The confirm button is greyed out while [confirmEnabled] is false. [onDismissRequest] (Back, or a tap outside)
+ * is the dismiss button's action unless given.
  */
 @Composable
 fun CadenDialog(
@@ -123,10 +125,11 @@ fun CadenDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     confirmEnabled: Boolean = true,
+    onDismissRequest: () -> Unit = onDismiss,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = CadenTheme.colors
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
                 .widthIn(max = CadenDimens.DialogMaxWidth)
@@ -157,7 +160,7 @@ fun CadenDialog(
 }
 
 @Composable
-private fun DialogButton(text: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
+internal fun DialogButton(text: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .heightIn(min = CadenDimens.MinTouchTarget)
@@ -171,7 +174,8 @@ private fun DialogButton(text: String, color: Color, enabled: Boolean, onClick: 
 }
 
 /**
- * A one-line text field on `surface` with an orange outline while focused (the search field's look).
+ * A text field on `surface` with an orange outline while focused (the search field's look): one line, or with
+ * [lines] above 1, that many lines tall (growing to twice that as text is added, then scrolling).
  * [secure] hides what is typed (passwords). [error] draws the outline orange even when not focused.
  */
 @Composable
@@ -183,6 +187,8 @@ fun CadenTextField(
     onKeyboardAction: KeyboardActionHandler? = null,
     secure: Boolean = false,
     error: Boolean = false,
+    lines: Int = 1,
+    inputTransformation: InputTransformation? = null,
 ) {
     val colors = CadenTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -199,8 +205,9 @@ fun CadenTextField(
                     color = if (focused || error) colors.accent else colors.border,
                     shape = CadenShapes.Field,
                 )
-                .padding(horizontal = CadenDimens.FieldHorizontalPadding),
-            contentAlignment = Alignment.CenterStart,
+                .padding(horizontal = CadenDimens.FieldHorizontalPadding)
+                .then(if (lines > 1) Modifier.padding(vertical = CadenDimens.FieldVerticalPadding) else Modifier),
+            contentAlignment = if (lines > 1) Alignment.TopStart else Alignment.CenterStart,
         ) {
             if (state.text.isEmpty()) {
                 Text(text = hint, style = CadenTheme.type.body, color = colors.textSecondary, maxLines = 1)
@@ -223,7 +230,12 @@ fun CadenTextField(
         BasicTextField(
             state = state,
             modifier = modifier.fillMaxWidth(),
-            lineLimits = TextFieldLineLimits.SingleLine,
+            lineLimits = if (lines > 1) {
+                TextFieldLineLimits.MultiLine(minHeightInLines = lines, maxHeightInLines = lines * 2)
+            } else {
+                TextFieldLineLimits.SingleLine
+            },
+            inputTransformation = inputTransformation,
             textStyle = textStyle,
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = keyboardOptions,

@@ -64,6 +64,8 @@ object CadenDimens {
     val SearchBackGap = 12.dp
     val FieldHorizontalPadding = 14.dp
     val FieldBorderWidth = 1.dp
+    /** Above and below the text in a field of several lines. */
+    val FieldVerticalPadding = 12.dp
 
     // Viewers
     val ViewerBarHeight = 60.dp
@@ -124,6 +126,28 @@ object CadenDimens {
     val SelectionToolbarPadding = 18.dp
     /** A tap this close to a link (on screen) still opens it. */
     val LinkTouchSlop = 8.dp
+
+    // PDF mark-up
+    /** A highlight colour in the selection bar and the highlight sheet (its touch area is [MinTouchTarget]). */
+    val MarkSwatch = 22.dp
+    /** The ring around the chosen colour. */
+    val MarkSwatchRing = 2.dp
+    val MarkSwatchRingGap = 3.dp
+    /** The note mark at the end of a highlight that has a note, the same size on screen at any zoom. */
+    val NoteBadge = 18.dp
+    /** The thin divider between groups in the selection bar. */
+    val ToolbarDivider = 1.dp
+    val ToolbarDividerHeight = 20.dp
+    /** The colour bar beside a quoted highlight. */
+    val QuoteBarWidth = 4.dp
+    val QuoteGap = 12.dp
+    /** Drawing a signature: the pad's height, the pen's width and the line to sign on. */
+    val SignaturePadHeight = 200.dp
+    val SignaturePen = 3.dp
+    val SignatureLine = 1.dp
+    /** Placing a signature: its frame, and the corner handle that resizes it (touch area [MinTouchTarget]). */
+    val SignatureFrame = 1.5.dp
+    val SignatureHandle = 16.dp
 
     // Browse
     val FolderIcon = 22.dp

@@ -1,10 +1,13 @@
 package com.vabxsen.caden.viewer
 
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -87,6 +90,11 @@ import com.vabxsen.caden.viewer.pdf.PdfControlsHeight
 import com.vabxsen.caden.viewer.pdf.PdfHooks
 import com.vabxsen.caden.viewer.pdf.PdfLinkTarget
 import com.vabxsen.caden.viewer.pdf.PdfLook
+import com.vabxsen.caden.viewer.pdf.PdfMarkupDialogs
+import com.vabxsen.caden.viewer.pdf.PdfMarkupUiState
+import com.vabxsen.caden.viewer.pdf.SaveCopyResult
+import com.vabxsen.caden.viewer.pdf.SignaturePlacementBar
+import com.vabxsen.caden.viewer.pdf.rememberPdfMarkupHooks
 import com.vabxsen.caden.viewer.pdf.PdfPager
 import com.vabxsen.caden.viewer.pdf.PdfPages
 import com.vabxsen.caden.viewer.pdf.PdfPasswordPrompt
@@ -208,6 +216,11 @@ private fun ViewerContentScreen(
 
     val file = state.file
     val content = state.content
+    // PDF highlights, notes, forms and signatures.
+    val markup = (content as? ViewerContent.Pdf)?.markup
+    val markupUi = remember(markup) { PdfMarkupUiState() }
+    val markupState = markup?.state?.collectAsStateWithLifecycle()?.value
+    val placing = markupState?.placing
     val book = content as? ViewerContent.Office
     val isBook = book?.format == OfficeFormat.EPUB
     val isWord = book?.format == OfficeFormat.DOCX && book.ready
@@ -222,6 +235,11 @@ private fun ViewerContentScreen(
     FullScreenEffect(fullScreen = !barVisible)
     KeepScreenOnEffect(state.keepScreenOn)
     BackHandler(enabled = state.search.open, onBack = callbacks.onCloseSearch)
+    // Form entries and signatures live only in a saved copy: ask before they are lost.
+    val unsaved = markupState?.unsaved == true
+    BackHandler(enabled = unsaved && placing == null && !state.search.open) { markupUi.confirmLeave = true }
+    BackHandler(enabled = placing != null) { markup?.cancelPlacing() }
+    val onBackPressed: () -> Unit = { if (unsaved) markupUi.confirmLeave = true else callbacks.onBack() }
 
     val noOtherApp = stringResource(R.string.viewer_no_other_app)
     val cantShare = stringResource(R.string.viewer_cant_share)
@@ -258,9 +276,48 @@ private fun ViewerContentScreen(
         // Android 13 and later show their own confirmation.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) snackbarHostState.showReplacing(scope, copiedMessage)
     }
+    // Save a copy: the system's save screen, then the copy is written in the background.
+    val untitled = stringResource(R.string.viewer_untitled)
+    val baseName = (state.title ?: untitled).let { if (it.endsWith(PDF_EXTENSION, ignoreCase = true)) it.dropLast(PDF_EXTENSION.length) else it }
+    val copyName = when {
+        markupState?.signatures?.isNotEmpty() == true -> stringResource(R.string.save_copy_name_signed, baseName)
+        markupState?.formEdited == true -> stringResource(R.string.save_copy_name_filled, baseName)
+        else -> stringResource(R.string.save_copy_name_marked, baseName)
+    }
+    val savedMessage = stringResource(R.string.save_copy_saved)
+    val saveFailedMessage = stringResource(R.string.save_copy_failed)
+    val openCopyLabel = stringResource(R.string.save_copy_open)
+    val saveCopyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PDF_MIME)) { uri ->
+        if (uri != null) markup?.saveCopyTo(uri) else markupUi.leaveAfterSave = false
+    }
+    val saveCopy: () -> Unit = {
+        try {
+            saveCopyLauncher.launch(copyName)
+        } catch (_: ActivityNotFoundException) {
+            markupUi.leaveAfterSave = false
+            snackbarHostState.showReplacing(scope, saveFailedMessage)
+        }
+    }
+    LaunchedEffect(markup) {
+        markup?.saved?.collect { result ->
+            when (result) {
+                is SaveCopyResult.Saved -> if (markupUi.leaveAfterSave) {
+                    callbacks.onBack()
+                } else {
+                    snackbarHostState.showReplacing(scope, savedMessage, openCopyLabel) {
+                        ViewerIntents.open(context, result.uri, PDF_MIME)
+                    }
+                }
+                SaveCopyResult.Failed -> {
+                    markupUi.leaveAfterSave = false
+                    snackbarHostState.showReplacing(scope, saveFailedMessage)
+                }
+            }
+        }
+    }
     val openWithAction = MessageAction(stringResource(R.string.viewer_open_with), R.drawable.ic_open_external, openWithAnotherApp)
     // Print: PDFs (unless locked where they can't be unlocked for it), Word, sheets and text.
-    val jobName = ViewerPrint.jobName(state.title ?: stringResource(R.string.viewer_untitled))
+    val jobName = ViewerPrint.jobName(state.title ?: untitled)
     val print: (() -> Unit)? = when {
         content is ViewerContent.Pdf && content.canPrint -> {
             {
@@ -293,6 +350,19 @@ private fun ViewerContentScreen(
             icon = if (twoPages) R.drawable.ic_file else R.drawable.ic_book_open,
             onClick = callbacks.onToggleTwoPages,
         ).takeIf { content is ViewerContent.Pdf && wideWindow && content.pageSizes.size > 1 },
+        ViewerAction(stringResource(R.string.mark_list_title), R.drawable.ic_highlighter) { markupUi.showList = true }
+            .takeIf { markupState?.marks?.isNotEmpty() == true },
+        markup?.takeIf { it.canWriteMarkup && placing == null }?.let { controller ->
+            ViewerAction(stringResource(R.string.sign_menu), R.drawable.ic_pen_line) {
+                markupUi.sign(controller, markupState?.savedSignature, pdfPage)
+            }
+        },
+        ViewerAction(stringResource(R.string.save_copy), R.drawable.ic_save, saveCopy).takeIf {
+            markup != null && markupState != null && markupState.saving.not() && (
+                markupState.formEdited || markupState.signatures.isNotEmpty() ||
+                    (markup.canWriteMarkup && markupState.marks.isNotEmpty())
+                )
+        },
         print?.let { ViewerAction(stringResource(R.string.viewer_print), R.drawable.ic_printer, it) },
     )
     val menu = if (file != null && canHandOff) {
@@ -320,13 +390,23 @@ private fun ViewerContentScreen(
             ViewerContent.Loading -> DelayedSpinner(Modifier.align(Alignment.Center))
             is ViewerContent.Pdf -> {
                 val search = state.search
-                val look = remember(state.darkPage, search.open, search.pdfMatches, search.current) {
+                val pageMarks = markupState?.pageMarks
+                val pageSignatures = markupState?.pageSignatures
+                val movingId = placing?.existingId
+                val look = remember(state.darkPage, search.open, search.pdfMatches, search.current, pageMarks, pageSignatures, movingId) {
                     PdfLook(
                         darkPage = state.darkPage,
                         matches = search.pdfMatches.takeIf { search.open },
                         currentMatch = search.current,
+                        marks = pageMarks.orEmpty(),
+                        // The signature being moved is drawn by its placement box instead.
+                        signatures = pageSignatures.orEmpty().let { all ->
+                            if (movingId == null) all else all.mapValues { (_, list) -> list.filterNot { it.id == movingId } }
+                        },
+                        canSign = content.markup.canWriteMarkup,
                     )
                 }
+                val markupHooks = rememberPdfMarkupHooks(content.markup, markupUi)
                 if (state.horizontal) {
                     PdfPager(
                         loader = content.loader,
@@ -338,6 +418,8 @@ private fun ViewerContentScreen(
                         onTap = { chromeVisible = !chromeVisible },
                         onLink = onPdfLink,
                         onCopy = onPdfCopy,
+                        markup = markupHooks,
+                        placement = placing,
                     )
                 } else {
                     PdfPages(
@@ -351,6 +433,8 @@ private fun ViewerContentScreen(
                         onTap = { chromeVisible = !chromeVisible },
                         onLink = onPdfLink,
                         onCopy = onPdfCopy,
+                        markup = markupHooks,
+                        placement = placing,
                     )
                 }
             }
@@ -422,8 +506,8 @@ private fun ViewerContentScreen(
                 )
             } else {
                 ViewerTopBar(
-                    title = state.title ?: stringResource(R.string.viewer_untitled),
-                    onBack = callbacks.onBack,
+                    title = state.title ?: untitled,
+                    onBack = onBackPressed,
                     onSearch = callbacks.onOpenSearch.takeIf { state.searchable },
                     star = state.libraryUri?.takeIf { !state.missingFromLibrary }?.let {
                         ViewerStar(state.starred, callbacks.onToggleStar)
@@ -435,7 +519,7 @@ private fun ViewerContentScreen(
 
         if (content is ViewerContent.Pdf) {
             AnimatedVisibility(
-                visible = controlsVisible,
+                visible = controlsVisible && placing == null,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = fadeIn(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) +
                     slideInVertically(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
@@ -452,6 +536,9 @@ private fun ViewerContentScreen(
                     onJumpToPage = { showJump = true },
                     onShare = share.takeIf { canHandOff },
                 )
+            }
+            if (placing != null) {
+                SignaturePlacementBar(placing, content.markup, Modifier.align(Alignment.BottomCenter))
             }
         }
 
@@ -542,6 +629,17 @@ private fun ViewerContentScreen(
                 onDismiss = { showThumbnails = false },
             )
         }
+        if (markupState != null) {
+            PdfMarkupDialogs(
+                controller = content.markup,
+                state = markupState,
+                ui = markupUi,
+                onCopy = onPdfCopy,
+                onGoTo = callbacks.onGoToPlace,
+                onSaveCopy = saveCopy,
+                onLeave = callbacks.onBack,
+            )
+        }
         if (showJump) {
             JumpToPageDialog(
                 currentPage = pdfPage,
@@ -581,6 +679,10 @@ private fun LinkDialog(address: String, onOpen: () -> Unit, onDismiss: () -> Uni
 
 /** A long address is cut after this many lines in the link dialog. */
 private const val LINK_ADDRESS_LINES = 4
+
+/** A saved copy is a PDF. */
+private const val PDF_MIME = "application/pdf"
+private const val PDF_EXTENSION = ".pdf"
 
 /** Keeps the screen on while a file is open, when that setting is on. */
 @Composable

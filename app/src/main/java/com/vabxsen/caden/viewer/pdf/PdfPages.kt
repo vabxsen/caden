@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,12 +95,16 @@ class PdfHooks(
     val onZoomChanged: (zoom: Float, panFraction: Float) -> Unit,
 )
 
-/** How pages look: dark page mode and search highlights. */
+/** How pages look: dark page mode, search highlights, and the user's highlights and placed signatures by page. */
 @Immutable
 data class PdfLook(
     val darkPage: Boolean = false,
     val matches: PdfMatches? = null,
     val currentMatch: Int = -1,
+    val marks: Map<Int, List<PageMark>> = emptyMap(),
+    val signatures: Map<Int, List<PlacedSignature>> = emptyMap(),
+    /** Signature boxes are shown as fields to fill only where signatures can be placed. */
+    val canSign: Boolean = false,
 )
 
 /**
@@ -108,7 +113,8 @@ data class PdfLook(
  * Pinch zooms from 1× to 5×; double-tap toggles 1× and 2.5× around the tap; zoomed pages pan sideways.
  *
  * Where the device has Android's newer PDF APIs, a long press selects a word (handles then move either end,
- * and a bar offers Copy) and screen readers get each page's text. A tap on a link follows it.
+ * and a bar offers Copy, the highlight colours and Note) and screen readers get each page's text. A tap on a
+ * link follows it; on a highlight, form field or placed signature it goes to [markup].
  *
  * @param twoPages pages in pairs, the first on its own (see [PdfSpreads]); each row is then one list item.
  * @param chromeVisible whether the top bar is showing; the pill sits under it.
@@ -116,6 +122,8 @@ data class PdfLook(
  * @param onTap a single tap on a page (shows or hides the top bar and controls).
  * @param onLink a link was tapped.
  * @param onCopy Copy was pressed on a selection.
+ * @param markup highlights, notes, form fields and signatures; null where the PDF can't have them.
+ * @param placement a signature being placed: taps and long presses wait until it is placed.
  */
 @OptIn(FlowPreview::class)
 @Composable
@@ -130,11 +138,16 @@ fun PdfPages(
     onTap: () -> Unit,
     onLink: (PdfLinkTarget) -> Unit,
     onCopy: (String) -> Unit,
+    markup: PdfMarkupHooks?,
+    placement: SignaturePlacementState?,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val currentOnLink by rememberUpdatedState(onLink)
+    val currentLook by rememberUpdatedState(look)
+    val currentMarkup by rememberUpdatedState(markup)
+    val currentPlacement by rememberUpdatedState(placement)
     val selection = remember(loader) { PdfSelectionState(loader) }
     val spots = remember { PdfPageSpots() }
     val gestureArea = remember { CoordinatesRef() }
@@ -240,9 +253,21 @@ fun PdfPages(
         val renderWidth = (slotWidthPx * renderZoom).roundToInt()
 
         LaunchedEffect(loader, listState, renderWidth, withText) {
-            snapshotFlow { spreads.pagesIn(listState.visibleItems()) to currentPage }
+            // A new generation (a form filled in) draws the pages again.
+            snapshotFlow { Triple(spreads.pagesIn(listState.visibleItems()), currentPage, loader.generation) }
                 .distinctUntilChanged()
-                .collectLatest { (visible, center) -> loader.renderWindow(visible, center, withText) { renderWidth } }
+                .collectLatest { (visible, center, _) -> loader.renderWindow(visible, center, withText) { renderWidth } }
+        }
+
+        // A signature to place starts in the middle of what shows of its page.
+        LaunchedEffect(placement) {
+            val placing = placement ?: return@LaunchedEffect
+            if (placing.bounds != null) return@LaunchedEffect
+            val centre = overlay.coordinates?.let {
+                spots.visibleCentre(it, placing.page, top = topPaddingPx, bottom = viewportHeight - bottomPaddingPx)
+            }
+            val size = pageSizes.getOrNull(placing.page) ?: return@LaunchedEffect
+            placing.bounds = SignaturePlacementState.startBounds(placing.signature, size, placing.field, centre)
         }
 
         LaunchedEffect(listState, hooks.jumps) {
@@ -310,14 +335,18 @@ fun PdfPages(
                 .pointerInput(listState) {
                     detectTapGestures(
                         onTap = { position ->
-                            if (selection.selection != null) {
-                                selection.clear()
-                            } else {
-                                scope.tapPage(loader, spots, gestureArea, position, CadenDimens.LinkTouchSlop.toPx(), currentOnLink, currentOnTap)
+                            when {
+                                selection.selection != null -> selection.clear()
+                                // Placing a signature: Place or Cancel finishes first.
+                                currentPlacement != null -> Unit
+                                else -> scope.tapPage(
+                                    loader, spots, gestureArea, position, CadenDimens.LinkTouchSlop.toPx(),
+                                    currentLook, currentMarkup, currentOnLink, currentOnTap,
+                                )
                             }
                         },
                         onLongPress = { position ->
-                            if (selectAt(loader, selection, spots, gestureArea, position)) {
+                            if (currentPlacement == null && selectAt(loader, selection, spots, gestureArea, position)) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                         },
@@ -355,6 +384,7 @@ fun PdfPages(
                         spots = spots,
                         selection = selection,
                         zoom = zoomState.zoom,
+                        placement = placement,
                     )
                 }
             } else {
@@ -375,6 +405,7 @@ fun PdfPages(
                                 spots = spots,
                                 selection = selection,
                                 zoom = zoomState.zoom,
+                                placement = placement,
                             )
                         }
                     }
@@ -393,6 +424,18 @@ fun PdfPages(
                 onCopy = {
                     onCopy(selected.text)
                     selection.clear()
+                },
+                onHighlight = markup?.takeIf { it.canMark }?.let { hooks ->
+                    { color ->
+                        hooks.onHighlight(selected, color)
+                        selection.clear()
+                    }
+                },
+                onNote = markup?.takeIf { it.canMark }?.let { hooks ->
+                    {
+                        hooks.onNote(selected)
+                        selection.clear()
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -443,9 +486,10 @@ private class ZoomedPadding(
 }
 
 /**
- * One page: its bitmap (or a placeholder), dark page mode, search highlights and selected text with its handles.
- * Screen readers get "Page 3 of 10" and, once read, the page's text. [spots] learns where the page is drawn;
- * [zoom] is how much larger than laid out it is drawn (the handles stay the same size on screen).
+ * One page: its bitmap (or a placeholder), dark page mode, form fields that can be filled in, the user's highlights
+ * and signatures, search highlights, and selected text with its handles. Screen readers get "Page 3 of 10" and,
+ * once read, the page's text. [spots] learns where the page is drawn; [zoom] is how much larger than laid out it is
+ * drawn (handles and marks stay the same size on screen). [placement] is a signature being placed, if on this page.
  */
 @Composable
 internal fun PdfPage(
@@ -459,8 +503,13 @@ internal fun PdfPage(
     spots: PdfPageSpots? = null,
     selection: PdfSelectionState? = null,
     zoom: Float = 1f,
+    placement: SignaturePlacementState? = null,
 ) {
     val colors = CadenTheme.colors
+    val notePainter = painterResource(R.drawable.ic_sticky_note)
+    val marks = look.marks[index]
+    val signatures = look.signatures[index]
+    val fields = loader.fields(index)
     val bitmap = loader.bitmap(index, widthPx)
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
     val filter: ColorFilter? = remember(look.darkPage, colors) {
@@ -509,6 +558,11 @@ internal fun PdfPage(
                         colorFilter = filter,
                     )
                 }
+                if (fields.isNotEmpty() && !look.darkPage) drawFields(fields, size.width, colors.formField, look.canSign)
+                if (marks != null) drawMarks(marks, size.width, colors, notePainter, CadenDimens.NoteBadge.toPx() / zoom)
+                if (signatures != null) {
+                    drawSignatures(signatures, size.width, if (look.darkPage) colors.darkPage.textPrimary else colors.onPaper)
+                }
                 if (highlights != null) {
                     drawHighlights(highlights, size.width, hit = colors.searchHit, current = colors.searchHitCurrent)
                 }
@@ -517,6 +571,9 @@ internal fun PdfPage(
     ) {
         if (selected != null && selection != null) {
             SelectionHandles(selected, selection, size.width, zoom, Modifier.matchParentSize())
+        }
+        if (placement != null && placement.page == index) {
+            SignaturePlacementBox(placement, size, zoom, Modifier.matchParentSize())
         }
     }
 }

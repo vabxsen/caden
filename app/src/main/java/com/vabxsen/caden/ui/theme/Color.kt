@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.vabxsen.caden.data.db.MarkColor
 
 /**
  * Design-system colour tokens (direction C: Tiles), in a dark set and a light set with the same names. Screens
@@ -37,8 +38,10 @@ data class CadenColors(
     val paper: Color,
     val paperHeader: Color,
     val paperGrid: Color,
-    /** Text on paper (cell values, row numbers and column letters). */
+    /** Text on paper (cell values, row numbers and column letters), and the ink of a drawn signature. */
     val onPaper: Color,
+    /** The yellow highlight beside the PDF, Word and Excel ones (approved 2026-12-17). */
+    val highlightYellow: Color,
 ) {
     /** Search matches: a translucent orange box, stronger for the current match. */
     val searchHit: Color get() = accent.copy(alpha = 0.35f)
@@ -46,6 +49,23 @@ data class CadenColors(
 
     /** Selected PDF text: a lighter orange wash than a search match, so the text stays readable. */
     val selection: Color get() = accent.copy(alpha = 0.28f)
+
+    /**
+     * A highlight's colour. Highlights sit on paper, so they are the same in both themes: yellow and the dark set's
+     * PDF, Word and Excel colours (the spec's own values). A saved copy writes them at full strength.
+     */
+    fun highlight(color: MarkColor): Color = when (color) {
+        MarkColor.YELLOW -> highlightYellow
+        MarkColor.PDF -> CadenDarkPalette.pdf
+        MarkColor.WORD -> CadenDarkPalette.word
+        MarkColor.EXCEL -> CadenDarkPalette.excel
+    }
+
+    /** A highlight drawn over the page: a wash, so the text under it stays readable. */
+    fun highlightWash(color: MarkColor): Color = highlight(color).copy(alpha = 0.4f)
+
+    /** PDF form fields that can be filled in: a faint blue wash over the paper, as most PDF apps show them. */
+    val formField: Color get() = CadenDarkPalette.word.copy(alpha = 0.16f)
 
     /**
      * "Dark page" is a reading mode, not part of the app's look: its page and ink keep the dark set's colours
@@ -78,6 +98,7 @@ val CadenDarkPalette = CadenColors(
     paperHeader = Color(0xFFE3E7EF),
     paperGrid = Color(0xFFDCDFE6),
     onPaper = Color(0xFF121316),
+    highlightYellow = Color(0xFFFFD43B),
 )
 
 /**
@@ -107,6 +128,7 @@ val CadenLightPalette = CadenColors(
     paperHeader = CadenDarkPalette.paperHeader,
     paperGrid = CadenDarkPalette.paperGrid,
     onPaper = CadenDarkPalette.onPaper,
+    highlightYellow = CadenDarkPalette.highlightYellow,
 )
 
 internal val LocalCadenColors = staticCompositionLocalOf { CadenDarkPalette }
