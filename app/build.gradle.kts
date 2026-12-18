@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -8,6 +9,17 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.room)
 }
+
+// Release signing reads keystore.properties at the repo root (git-ignored; see keystore.properties.example), or
+// the CADEN_* environment variables for any value it leaves out. Without either, the release build is unsigned.
+val signingProperties = Properties().apply {
+    providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties"))
+        .asText.orNull?.let { load(it.reader()) }
+}
+
+fun signingValue(key: String, environmentVariable: String): String? =
+    signingProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable(environmentVariable).orNull?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.vabxsen.caden"
@@ -27,8 +39,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        val keystorePath = signingValue("storeFile", "CADEN_KEYSTORE")
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = rootProject.file(keystorePath)
+                storePassword = signingValue("storePassword", "CADEN_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "CADEN_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "CADEN_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

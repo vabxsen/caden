@@ -47,7 +47,8 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   - Memory (PSS of Caden's own process) stayed between 170 and 270 MB with no growth over four rounds; a
     500-page PDF scrolled to the end, jumped to page 497 and shown as thumbnails stayed near 250 MB.
   - The checkpoint itself (release APK, cold start and the 10-minute session) is still to run on a real phone.
-- All nine phases are built. Next: the user's own release key (see Phase 9 decisions).
+- All nine phases are built. Release builds are signed with the user's own key (Dec 18, 2026; see Phase 9
+  decisions): `assembleRelease` gives `app-release.apk` and `bundleRelease` `app-release.aab` for Play.
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -472,10 +473,21 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   activity-leak check calls `System.gc()` itself each time an activity closes, and the thread policy then
   reported it as Caden's: 42 reports in the 10-minute session, all from StrictMode. Caden never asks for one.
   Every other check stays on.
-- **Release signing**: the build has no signing config, so `assembleRelease` gives `app-release-unsigned.apk`.
-  A store release needs the user's own key, which Caden's build doesn't create or hold. For testing, a copy signed
-  with the debug key (`caden-release-debug-signed.apk`, beside it; zipalign and apksigner from build-tools) installs
-  over the debug build and keeps its data.
+- **Release signing** (set up Dec 18, 2026, at the user's request): `app/build.gradle.kts` reads the keystore's
+  path, alias and passwords from `keystore.properties` at the repo root (git-ignored, like `*.jks`; the template is
+  `keystore.properties.example`), or from `CADEN_KEYSTORE`, `CADEN_KEY_ALIAS`, `CADEN_KEYSTORE_PASSWORD` and
+  `CADEN_KEY_PASSWORD` for any value the file leaves out. Without either, the release build is unsigned, as before.
+  - The key is `E:\My Apps\keys\caden-release.jks`, outside the repo: PKCS12, RSA 4096, alias `caden`, subject
+    `CN=Caden` (no personal details), valid 10,000 days (until May 5, 2054). Certificate SHA-256:
+    `bf17dd375892c1fc76281a41d8f623c9923c9a45b9c9c2f9f46a153a21f5a70c`.
+  - Its password was generated at random by a script and passed to keytool through an environment variable; it was
+    never shown in the session and lives only in `keystore.properties`. The keystore file and that password must
+    be backed up together, off this PC: without them the app can't be updated (unless Play App Signing holds the
+    app key, in which case this is only the upload key and Google can reset it).
+  - The APK carries an APK Signature Scheme v2 signature (enough for Android 7 and later; minSdk is 26); the bundle
+    is JAR-signed, as Play expects.
+  - An install signed with the debug key (debug builds, the emulator) can't be updated by a release build: Android
+    refuses a different signer, so it has to be uninstalled first, which deletes its data.
 - **Status bar backdrop** (the user's choice, Dec 18, 2026): Home, Settings and Licences scrolled their content
   behind the status bar icons, which the bar's transparency left showing. Their status bar padding now sits outside
   the scroll, so content is clipped at the bar's edge and the bar shows the screen's own `background` colour, as
