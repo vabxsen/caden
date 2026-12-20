@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -70,24 +68,33 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.vabxsen.caden.R
 import com.vabxsen.caden.ui.components.CadenButton
 import com.vabxsen.caden.ui.components.CadenDialog
-import com.vabxsen.caden.ui.components.CadenIconButton
 import com.vabxsen.caden.ui.components.CadenTextField
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
+import com.vabxsen.caden.viewer.PanelTileSpec
+import com.vabxsen.caden.viewer.PanelTiles
+import com.vabxsen.caden.viewer.TileRole
+import com.vabxsen.caden.viewer.ViewerPanel
 import com.vabxsen.caden.viewer.viewerInsets
 import kotlin.math.roundToInt
 
-/** Height of [PdfControls] above the system navigation bar. */
-val PdfControlsHeight = CadenDimens.ControlsVerticalPadding * 2 + CadenDimens.MinTouchTarget * 2 + CadenDimens.ControlsGap
+/**
+ * About how tall the bottom panel is above the navigation bar, until it has been measured: the slider row and one
+ * row of tiles at normal text size.
+ */
+val PdfControlsHeight = CadenDimens.PanelVerticalPadding * 2 + CadenDimens.MinTouchTarget + CadenDimens.PanelGap +
+    CadenDimens.PanelTileHeight
 
 /**
- * The PDF viewer's bottom controls: a page slider with the first and last page numbers at either end, then
- * Thumbnails, Dark page, Jump to page and Share. [onShare] is null when the file can't be shared.
+ * The PDF viewer's bottom panel: a page slider with the first and last page numbers at either end, then tiles for
+ * Pages, Mark up ([onMarkup], null when no mark-up tool works on this PDF), Dark page, Go to page and Share
+ * ([onShare], null when the file can't be shared). [onContentHeight] gets its height above the navigation bar.
  */
 @Composable
 internal fun PdfControls(
@@ -96,50 +103,30 @@ internal fun PdfControls(
     darkPage: Boolean,
     onSeek: (Int) -> Unit,
     onThumbnails: () -> Unit,
+    onMarkup: (() -> Unit)?,
     onToggleDark: () -> Unit,
     onJumpToPage: () -> Unit,
     onShare: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onContentHeight: ((Dp) -> Unit)? = null,
 ) {
-    val colors = CadenTheme.colors
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.background)
-            .windowInsetsPadding(viewerInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(horizontal = CadenDimens.ScreenHorizontal, vertical = CadenDimens.ControlsVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(CadenDimens.ControlsGap),
-    ) {
+    ViewerPanel(modifier = modifier, onContentHeight = onContentHeight) {
         if (pageCount > 1) PageSlider(currentPage, pageCount, onSeek)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CadenIconButton(
-                icon = R.drawable.ic_layout_grid,
-                contentDescription = stringResource(R.string.pdf_thumbnails),
-                onClick = onThumbnails,
-            )
-            CadenIconButton(
-                icon = R.drawable.ic_moon,
-                contentDescription = stringResource(if (darkPage) R.string.pdf_dark_page_off else R.string.pdf_dark_page_on),
-                onClick = onToggleDark,
-                tint = if (darkPage) colors.accent else colors.textPrimary,
-            )
-            CadenIconButton(
-                icon = R.drawable.ic_hash,
-                contentDescription = stringResource(R.string.pdf_jump_to_page),
-                onClick = onJumpToPage,
-            )
-            if (onShare != null) {
-                CadenIconButton(
-                    icon = R.drawable.ic_share,
-                    contentDescription = stringResource(R.string.viewer_share),
-                    onClick = onShare,
-                )
-            }
-        }
+        PanelTiles(
+            listOfNotNull(
+                PanelTileSpec(R.drawable.ic_layout_grid, stringResource(R.string.pdf_pages), onThumbnails),
+                onMarkup?.let { PanelTileSpec(R.drawable.ic_highlighter, stringResource(R.string.markup_title), it) },
+                PanelTileSpec(
+                    icon = R.drawable.ic_moon,
+                    label = stringResource(R.string.pdf_dark_page_on),
+                    onClick = onToggleDark,
+                    on = darkPage,
+                    role = TileRole.TOGGLE,
+                ),
+                PanelTileSpec(R.drawable.ic_hash, stringResource(R.string.pdf_jump_to_page), onJumpToPage),
+                onShare?.let { PanelTileSpec(R.drawable.ic_share, stringResource(R.string.viewer_share), it) },
+            ),
+        )
     }
 }
 
@@ -257,7 +244,7 @@ internal fun ThumbnailsSheet(
         dragHandle = { BottomSheetDefaults.DragHandle(color = colors.borderDashed) },
     ) {
         Text(
-            text = stringResource(R.string.pdf_thumbnails),
+            text = stringResource(R.string.pdf_pages),
             style = CadenTheme.type.fileName,
             color = colors.textPrimary,
             modifier = Modifier

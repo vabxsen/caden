@@ -80,6 +80,23 @@ fun CadenIconButton(
     }
 }
 
+/** The one strong action in a bar ("Save copy"): filled with ink, at least 44 dp tall. */
+@Composable
+fun CadenInkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = CadenTheme.colors
+    Box(
+        modifier = modifier
+            .heightIn(min = CadenDimens.MinTouchTarget)
+            .clip(CadenShapes.IconButton)
+            .background(colors.textPrimary)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = CadenDimens.InkButtonPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, style = CadenTheme.type.button, color = colors.onInk, maxLines = 1)
+    }
+}
+
 /** Secondary text button on `surface`, at least 44 dp tall. */
 @Composable
 fun CadenButton(
@@ -120,6 +137,17 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         color = CadenTheme.colors.textSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** A heading inside a screen, such as "Opened lately": Space Grotesk, `textPrimary`. */
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = CadenTheme.type.sectionTitle,
+        color = CadenTheme.colors.textPrimary,
         modifier = modifier.semantics { heading() },
     )
 }

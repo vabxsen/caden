@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,22 +38,21 @@ import com.vabxsen.caden.R
 import com.vabxsen.caden.data.db.GrantedFolder
 import com.vabxsen.caden.ui.components.CadenButton
 import com.vabxsen.caden.ui.components.CadenDialog
-import com.vabxsen.caden.ui.components.CadenIconButton
-import com.vabxsen.caden.ui.components.CadenListScreen
 import com.vabxsen.caden.ui.components.EmptyLine
 import com.vabxsen.caden.ui.components.FolderRow
-import com.vabxsen.caden.ui.components.ScreenHeader
+import com.vabxsen.caden.ui.library.LibraryTabList
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
 import kotlinx.coroutines.launch
 
 /**
- * Browse: folders added with "Add folder" (the system folder picker). Tap opens one; swipe or long-press
- * removes it, after a confirmation, and gives up Caden's access to it.
+ * Home's Folders tab: folders added with "Add folder" (the system folder picker). Tap opens one; swipe or
+ * long-press removes it, after a confirmation, and gives up Caden's access to it.
  */
 @Composable
-fun BrowseScreen(
+fun FoldersTab(
+    listState: LazyListState,
     onOpenFolder: (GrantedFolder) -> Unit,
     onMessage: (String) -> Unit,
     viewModel: BrowseViewModel = hiltViewModel(),
@@ -85,31 +85,11 @@ fun BrowseScreen(
         }
     }
 
-    CadenListScreen {
-        item(key = "header", contentType = "header") {
-            ScreenHeader(
-                title = stringResource(R.string.nav_browse),
-                actions = {
-                    if (state.folders.isNotEmpty()) {
-                        CadenIconButton(
-                            icon = R.drawable.ic_folder_plus,
-                            contentDescription = stringResource(R.string.browse_add_folder),
-                            onClick = addFolder,
-                        )
-                    }
-                },
-            )
-            Spacer(Modifier.height(CadenDimens.SectionGap))
-        }
+    LibraryTabList(state = listState) {
         if (state.loaded && state.folders.isEmpty()) {
             item(key = "empty", contentType = "empty") {
                 EmptyLine(stringResource(R.string.browse_empty))
                 Spacer(Modifier.height(CadenDimens.SectionGap))
-                CadenButton(
-                    text = stringResource(R.string.browse_add_folder),
-                    icon = R.drawable.ic_folder_plus,
-                    onClick = addFolder,
-                )
             }
         }
         items(state.folders, key = { it.treeUri }, contentType = { "folder" }) { folder ->
@@ -122,6 +102,16 @@ fun BrowseScreen(
                         onLongClick = { removing = folder.treeUri },
                     )
                 }
+            }
+        }
+        if (state.loaded) {
+            item(key = "add", contentType = "button") {
+                if (state.folders.isNotEmpty()) Spacer(Modifier.height(CadenDimens.SectionGap - CadenDimens.RowGap))
+                CadenButton(
+                    text = stringResource(R.string.browse_add_folder),
+                    icon = R.drawable.ic_folder_plus,
+                    onClick = addFolder,
+                )
             }
         }
     }

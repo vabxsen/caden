@@ -103,7 +103,7 @@ fun SettingsScreen(
     }
 
     val colors = CadenTheme.colors
-    CadenScreen(clearNav = false) {
+    CadenScreen {
         ScreenHeader(title = stringResource(R.string.action_settings), onBack = onBack)
         Spacer(Modifier.height(CadenDimens.SectionGap))
         DefaultViewerSection(

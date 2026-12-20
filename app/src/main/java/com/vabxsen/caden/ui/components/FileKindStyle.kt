@@ -39,6 +39,50 @@ fun FileKind.onMarkerColor(): Color {
     }
 }
 
+/** A Home type tile's fill: the bright type colour, the same in both themes. */
+@Composable
+@ReadOnlyComposable
+fun FileKind.tileColor(): Color {
+    val tiles = CadenTheme.colors.tiles
+    return when (this) {
+        FileKind.PDF -> tiles.pdf
+        FileKind.DOCX, FileKind.DOC -> tiles.word
+        FileKind.XLSX, FileKind.XLS -> tiles.excel
+        FileKind.PPTX -> tiles.powerpoint
+        FileKind.EPUB -> tiles.epub
+        FileKind.CSV, FileKind.TXT -> tiles.other
+    }
+}
+
+/** Text and icon colour on top of [tileColor]. */
+@Composable
+@ReadOnlyComposable
+fun FileKind.onTileColor(): Color {
+    val tiles = CadenTheme.colors.tiles
+    return when (this) {
+        FileKind.PDF -> tiles.onPdf
+        FileKind.DOCX, FileKind.DOC -> tiles.onWord
+        FileKind.XLSX, FileKind.XLS -> tiles.onExcel
+        FileKind.PPTX -> tiles.onPowerpoint
+        FileKind.EPUB -> tiles.onEpub
+        FileKind.CSV, FileKind.TXT -> tiles.background
+    }
+}
+
+/** The short name on a preview card's badge. */
+val FileKind.badgeLabel: String
+    get() = when (this) {
+        FileKind.PDF -> "PDF"
+        FileKind.DOCX -> "DOCX"
+        FileKind.DOC -> "DOC"
+        FileKind.XLSX -> "XLSX"
+        FileKind.XLS -> "XLS"
+        FileKind.CSV -> "CSV"
+        FileKind.TXT -> "TXT"
+        FileKind.PPTX -> "PPTX"
+        FileKind.EPUB -> "EPUB"
+    }
+
 @get:DrawableRes
 val FileKind.iconRes: Int
     get() = when (this) {

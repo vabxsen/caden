@@ -8,39 +8,93 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Dp
-import com.vabxsen.caden.R
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
 
-/** Colour-coded file-type tile: icon top-left, label bottom-left. */
+/**
+ * Home's type tiles, PDFs, Word and Excel, three across. When a label wouldn't fit beside its icon (a large font
+ * size, a narrow screen, a long translation) they stack as full-width rows instead of cutting text.
+ */
+@Composable
+fun TypeTiles(kinds: List<FileKind>, onOpenKind: (FileKind) -> Unit, modifier: Modifier = Modifier) {
+    val labels = kinds.map { stringResource(it.tileLabelRes) }
+    val measurer = rememberTextMeasurer()
+    val style = CadenTheme.type.tileLabel
+    val density = LocalDensity.current
+    val widest = with(density) {
+        labels.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width }?.toDp() ?: CadenDimens.TileIcon
+    }
+    // Padding either side, the label, the gap and the icon.
+    val needed = CadenDimens.TileHorizontalPadding * 2 + widest + CadenDimens.TileIconGap + CadenDimens.TileIcon
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val across = (maxWidth - CadenDimens.TileGap * (kinds.size - 1)) / kinds.size
+        if (across >= needed) {
+            // IntrinsicSize.Min keeps the three the same height when one grows.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(CadenDimens.TileGap),
+            ) {
+                kinds.forEachIndexed { i, kind ->
+                    KindTile(kind, labels[i], onOpenKind, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(CadenDimens.TileGap)) {
+                kinds.forEachIndexed { i, kind -> KindTile(kind, labels[i], onOpenKind, Modifier.fillMaxWidth()) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KindTile(kind: FileKind, label: String, onOpenKind: (FileKind) -> Unit, modifier: Modifier) {
+    FileTypeTile(
+        label = label,
+        icon = kind.iconRes,
+        containerColor = kind.tileColor(),
+        contentColor = kind.onTileColor(),
+        onClick = { onOpenKind(kind) },
+        modifier = modifier,
+    )
+}
+
+/**
+ * A colour-coded type tile: label left, icon right, at least 64 dp tall (it grows with large fonts). Scales to
+ * 0.97 while pressed.
+ */
 @Composable
 fun FileTypeTile(
     label: String,
@@ -50,61 +104,6 @@ fun FileTypeTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PressableTile(
-        onClick = onClick,
-        modifier = modifier,
-        surface = Modifier.background(containerColor),
-    ) {
-        TileContent(label = label, icon = icon, color = contentColor)
-    }
-}
-
-/** Transparent tile with a 1.5 dp dashed border and a plus icon. */
-@Composable
-fun OpenFileTile(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = CadenTheme.colors
-    PressableTile(
-        onClick = onClick,
-        modifier = modifier,
-        surface = Modifier.dashedRoundBorder(
-            color = colors.borderDashed,
-            width = CadenDimens.DashedBorderWidth,
-            radius = CadenDimens.TileRadius,
-            dash = CadenDimens.DashLength,
-            gap = CadenDimens.DashGap,
-        ),
-    ) {
-        TileContent(label = label, icon = R.drawable.ic_plus, color = colors.textPrimary)
-    }
-}
-
-@Composable
-private fun ColumnScope.TileContent(label: String, @DrawableRes icon: Int, color: Color) {
-    Icon(
-        painter = painterResource(icon),
-        contentDescription = null,
-        modifier = Modifier.size(CadenDimens.TileIcon),
-        tint = color,
-    )
-    Spacer(Modifier.height(CadenDimens.TileGap))
-    Text(text = label, style = CadenTheme.type.tileLabel, color = color)
-}
-
-/**
- * Tile frame: at least 120 dp tall (grows with large fonts instead of cutting text) and
- * scales to 0.97 while pressed.
- */
-@Composable
-private fun PressableTile(
-    onClick: () -> Unit,
-    modifier: Modifier,
-    surface: Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -112,7 +111,7 @@ private fun PressableTile(
         animationSpec = tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing),
         label = "tilePressScale",
     )
-    Column(
+    Row(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
@@ -120,36 +119,23 @@ private fun PressableTile(
             }
             .heightIn(min = CadenDimens.TileHeight)
             .clip(CadenShapes.Tile)
-            .then(surface)
+            .background(containerColor)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(CadenDimens.TilePadding),
-        verticalArrangement = Arrangement.SpaceBetween,
-        content = content,
-    )
-}
-
-private fun Modifier.dashedRoundBorder(
-    color: Color,
-    width: Dp,
-    radius: Dp,
-    dash: Dp,
-    gap: Dp,
-): Modifier = drawBehind {
-    val strokePx = width.toPx()
-    val inset = strokePx / 2f
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(inset, inset),
-        size = Size(size.width - strokePx, size.height - strokePx),
-        cornerRadius = CornerRadius(radius.toPx() - inset),
-        style = Stroke(
-            width = strokePx,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash.toPx(), gap.toPx())),
-        ),
-    )
+            .padding(horizontal = CadenDimens.TileHorizontalPadding, vertical = CadenDimens.TileVerticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = CadenTheme.type.tileLabel, color = contentColor, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(CadenDimens.TileIconGap))
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(CadenDimens.TileIcon),
+            tint = contentColor,
+        )
+    }
 }

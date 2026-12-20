@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import com.vabxsen.caden.R
+import com.vabxsen.caden.data.db.MarkColor
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
 import com.vabxsen.caden.ui.theme.CadenTheme
@@ -105,6 +106,8 @@ data class PdfLook(
     val signatures: Map<Int, List<PlacedSignature>> = emptyMap(),
     /** Signature boxes are shown as fields to fill only where signatures can be placed. */
     val canSign: Boolean = false,
+    /** The Mark up panel's Fill form tool is chosen: fields stand out more. */
+    val strongFields: Boolean = false,
 )
 
 /**
@@ -438,6 +441,8 @@ fun PdfPages(
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
+                tool = markup?.tool?.invoke(),
+                toolColor = markup?.color?.invoke() ?: MarkColor.YELLOW,
             )
         }
 
@@ -558,7 +563,10 @@ internal fun PdfPage(
                         colorFilter = filter,
                     )
                 }
-                if (fields.isNotEmpty() && !look.darkPage) drawFields(fields, size.width, colors.formField, look.canSign)
+                if (fields.isNotEmpty() && !look.darkPage) {
+                    val wash = if (look.strongFields) colors.formFieldStrong else colors.formField
+                    drawFields(fields, size.width, wash, look.canSign)
+                }
                 if (marks != null) drawMarks(marks, size.width, colors, notePainter, CadenDimens.NoteBadge.toPx() / zoom)
                 if (signatures != null) {
                     drawSignatures(signatures, size.width, if (look.darkPage) colors.darkPage.textPrimary else colors.onPaper)

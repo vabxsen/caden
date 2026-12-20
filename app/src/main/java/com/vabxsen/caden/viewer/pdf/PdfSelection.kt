@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -316,7 +318,8 @@ private fun SelectionHandle(start: Boolean, corner: PointF, scale: Float, zoom: 
 }
 
 /**
- * The bar over a selection: Copy, then (where highlights can be added) the four highlight colours and Note. It sits
+ * The bar over a selection: Copy, then (where highlights can be added) the four highlight colours and Note. With the
+ * Mark up panel's Highlight or Note tool ([tool]) it offers just that, in the panel's colour ([toolColor]). It sits
  * above the selected text (below it when there's no room under [topLimit]) and stays within the screen. Shown only
  * while nothing moves; [rect] is the selection on screen.
  */
@@ -328,6 +331,8 @@ internal fun SelectionToolbar(
     onHighlight: ((MarkColor) -> Unit)?,
     onNote: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    tool: MarkupTool? = null,
+    toolColor: MarkColor = MarkColor.YELLOW,
 ) {
     val colors = CadenTheme.colors
     Box(
@@ -347,19 +352,35 @@ internal fun SelectionToolbar(
             modifier = Modifier
                 .clip(CadenShapes.Pill)
                 .background(colors.surface)
-                .border(CadenDimens.NavBorderWidth, colors.border, CadenShapes.Pill),
+                .border(CadenDimens.FieldBorderWidth, colors.border, CadenShapes.Pill),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ToolbarButton(text = stringResource(R.string.pdf_copy), onClick = onCopy)
-            if (onHighlight != null) {
-                ToolbarDivider()
-                MarkColor.entries.forEach { color ->
-                    MarkSwatch(color = color, chosen = false, onClick = { onHighlight(color) })
+            when {
+                tool == MarkupTool.HIGHLIGHT && onHighlight != null -> {
+                    ToolbarDivider()
+                    ToolbarButton(
+                        text = stringResource(R.string.markup_highlight),
+                        onClick = { onHighlight(toolColor) },
+                        dot = colors.highlight(toolColor),
+                    )
                 }
-            }
-            if (onNote != null) {
-                ToolbarDivider()
-                ToolbarButton(text = stringResource(R.string.mark_note), onClick = onNote)
+                tool == MarkupTool.NOTE && onNote != null -> {
+                    ToolbarDivider()
+                    ToolbarButton(text = stringResource(R.string.selection_add_note), onClick = onNote, dot = colors.highlight(toolColor))
+                }
+                else -> {
+                    if (onHighlight != null) {
+                        ToolbarDivider()
+                        MarkColor.entries.forEach { color ->
+                            MarkSwatch(color = color, chosen = false, onClick = { onHighlight(color) })
+                        }
+                    }
+                    if (onNote != null) {
+                        ToolbarDivider()
+                        ToolbarButton(text = stringResource(R.string.mark_note), onClick = onNote)
+                    }
+                }
             }
         }
     }
@@ -375,15 +396,25 @@ private fun ToolbarDivider() {
     )
 }
 
+/** A text button in the selection bar; [dot] shows the colour it will use. */
 @Composable
-private fun ToolbarButton(text: String, onClick: () -> Unit) {
-    Box(
+private fun ToolbarButton(text: String, onClick: () -> Unit, dot: Color? = null) {
+    Row(
         modifier = Modifier
             .heightIn(min = CadenDimens.MinTouchTarget)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = CadenDimens.SelectionToolbarPadding),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (dot != null) {
+            Box(
+                Modifier
+                    .size(CadenDimens.MarkSwatch)
+                    .clip(CadenShapes.Pill)
+                    .background(dot),
+            )
+            Spacer(Modifier.width(CadenDimens.LabelGap))
+        }
         Text(text = text, style = CadenTheme.type.button, color = CadenTheme.colors.textPrimary, maxLines = 1)
     }
 }

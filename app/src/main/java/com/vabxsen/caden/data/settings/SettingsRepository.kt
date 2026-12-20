@@ -35,7 +35,7 @@ enum class PdfPageMode { NORMAL, DARK_PAGE }
 /** Vertical scrolling through all pages, or one page per screen, swiping sideways. */
 enum class PdfScrollDirection { VERTICAL, HORIZONTAL }
 
-/** Settings, Theme. Caden is dark-first, so Dark is the default. */
+/** Settings, Theme. Light is the default (direction C · Gallery); Dark and System are the other choices. */
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
 /** The reading settings from Settings, and the viewer options that are remembered for every file. */
@@ -46,7 +46,7 @@ data class ReaderSettings(
     val pdfScrollDirection: PdfScrollDirection = PdfScrollDirection.VERTICAL,
     /** PDF pages in pairs, where the screen is wide enough (the viewer's More menu). */
     val pdfTwoPages: Boolean = false,
-    val theme: ThemeMode = ThemeMode.DARK,
+    val theme: ThemeMode = ThemeMode.LIGHT,
 )
 
 /** Reading settings, kept in DataStore Preferences (the spec's keys). */
@@ -62,7 +62,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
                 keepScreenOn = prefs[KEY_KEEP_SCREEN_ON] ?: false,
                 pdfScrollDirection = prefs[KEY_SCROLL_DIRECTION].toEnum(PdfScrollDirection.VERTICAL),
                 pdfTwoPages = prefs[KEY_TWO_PAGES] ?: false,
-                theme = prefs[KEY_THEME].toEnum(ThemeMode.DARK),
+                theme = prefs[KEY_THEME].toEnum(ThemeMode.LIGHT),
             )
         }
         .distinctUntilChanged()

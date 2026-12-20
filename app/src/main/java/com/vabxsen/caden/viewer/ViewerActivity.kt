@@ -11,12 +11,13 @@ import com.vabxsen.caden.data.settings.SettingsRepository
 import com.vabxsen.caden.ui.theme.CadenScreenTheme
 import com.vabxsen.caden.ui.theme.applyCadenSystemBars
 import com.vabxsen.caden.ui.theme.holdFirstFrameUntil
+import com.vabxsen.caden.ui.theme.isNightModeActive
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 /**
  * Entry point for every viewer: "Open with" (VIEW), "Share" (SEND) and files opened inside Caden.
- * Full screen, without the floating nav. Back closes it and returns to wherever the file came from.
+ * Full screen. Back closes it and returns to wherever the file came from.
  */
 @AndroidEntryPoint
 class ViewerActivity : ComponentActivity() {
@@ -33,7 +34,7 @@ class ViewerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Transparent, edge-to-edge bars; their icons follow the theme once it is known.
-        applyCadenSystemBars(dark = true)
+        applyCadenSystemBars(dark = isNightModeActive())
         super.onCreate(savedInstanceState)
         // Settings' "Make Caden the default" opens a sample file only so Android shows "Open with". Picking
         // Caden there lands here: there is nothing to show, and it must not reach Recents.

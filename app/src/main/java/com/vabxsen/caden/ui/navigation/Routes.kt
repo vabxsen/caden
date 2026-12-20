@@ -8,12 +8,6 @@ import kotlinx.serialization.Serializable
 data object HomeRoute
 
 @Serializable
-data object BrowseRoute
-
-@Serializable
-data object StarredRoute
-
-@Serializable
 data object SearchRoute
 
 @Serializable
@@ -26,6 +20,6 @@ data object LicencesRoute
 @Serializable
 data class TypeListRoute(val kind: String)
 
-/** One level of a folder granted in Browse. [documentId] is null for the folder itself. */
+/** One level of a folder granted in Home's Folders tab. [documentId] is null for the folder itself. */
 @Serializable
 data class FolderRoute(val treeUri: String, val name: String, val documentId: String? = null)

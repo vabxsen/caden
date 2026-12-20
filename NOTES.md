@@ -49,6 +49,24 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   - The checkpoint itself (release APK, cold start and the 10-minute session) is still to run on a real phone.
 - All nine phases are built. Release builds are signed with the user's own key (Dec 18, 2026; see Phase 9
   decisions): `assembleRelease` gives `app-release.apk` and `bundleRelease` `app-release.aab` for Play.
+- **New UI, direction C · Gallery (Dec 19, 2026)**, chosen by the user from three directions on a design canvas, in
+  three steps (see "UI direction C · Gallery" below). **Step 1 (theme, tokens and the Home shell): built**, not
+  committed. `assembleDebug`, `lint` (0 errors; warnings are the dependency versions only) and 145 unit tests pass
+  (new: the Theme default). Checked on the Android 17 emulator: the three tabs and back to Recent, the Open file
+  menu, a type list, Dark and Light with a cold start after each (the splash matches), 200% text, landscape (five
+  columns, scroll position kept).
+  **Step 2 (real previews): built**, not committed. `assembleDebug`, `lint` and 160 unit tests pass (new: the zip
+  reader, the EPUB cover finder, preview keys and sizes). Checked on the emulator: real first pages for the PDFs
+  (the 500-page one included), covers for an EPUB 3 book (a 1600 × 2400 JPEG) and an EPUB 2 book (`<meta>` cover
+  at an escaped path outside the package folder), drawn cards for `locked.pdf` (in a granted folder) and for books
+  with no cover, dark theme, and no preview made twice (the cache kept 6 files over relaunches and re-scrolling).
+  **Step 3 (viewer restyle and Mark up panel): built**, not committed. `testDebugUnitTest`, `assembleDebug` and
+  `lint` pass (165 unit tests; new: Undo). Checked on the emulator with `form-test.pdf`: the new top bar and
+  controls panel, Mark up from the controls, Highlight and Add note from a selection in the chosen colour, Sign,
+  Fill form, Undo of each (and of deleting an existing highlight), Save copy (a new "form-test (filled).pdf"),
+  Back and Done closing the panel; a PDF with no text (`drawing-only.pdf`, made for this) shows only Sign; the
+  EPUB, Word and CSV top bars and the EPUB panel; dark theme; 200% text (the tiles wrap to two rows). Test files
+  added on the emulator: `Download/p10/drawing-only.pdf`, and the saved copy `Download/p4/form-test (filled).pdf`.
 
 ## Toolchain (checked 2026-12-13)
 - Gradle 9.9.4 (wrapper checksum pinned), AGP 9.5.3, KSP 2.3.15, Hilt 2.61, Compose BOM 2026.12.00,
@@ -61,16 +79,13 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   Lint flags this as `NewerVersionAvailable`; that warning is expected.
 - AGP 9 has Kotlin built in, so the `org.jetbrains.kotlin.android` plugin is not applied.
 - Build from PowerShell: `$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'; .\gradlew.bat assembleDebug lint`
+- **KSP's incremental cache sometimes goes stale** (Dec 2026): `kspDebugKotlin` fails with "Number of loaded files
+  in snapshots differs" after edits, though the code is fine. Delete `app/build/kspCaches` and build again.
 
 ## Design decisions
 - **Home header** has Search *and* Settings buttons (spec), although the mockup shows only Search.
-- **Source chips** are drawn 40 dp tall but sit in a 44 dp touch target (2 dp invisible padding), so the
-  spec's 40 dp chips and its 44 dp minimum touch target both hold. Row gaps are adjusted so the visible gap
-  stays 8 dp.
-- **Floating nav** shows on Home, Browse, Starred and type lists (Home stays highlighted on a type list).
-  It hides on Search and Settings; the viewers are a separate full-screen activity without it. It sits 24 dp above the bottom edge, or
-  8 dp above the system navigation bar when that bar is taller (3-button navigation).
-- **Home tab tap** always returns to the Home root; Browse/Starred keep their state when you switch away.
+- The source chips, the floating nav pill and the dashed Open file tile were replaced in Dec 2026; see
+  "UI direction C · Gallery".
 - **Type list title** uses a type-coloured "." after the title, the same small dot as the wordmark.
 - **Word tile icon** is Lucide `text-align-justify` (3 lines); the mockup's glyph has 4 lines.
 - **Icons** are Lucide (ISC) as vector drawables, 2 dp stroke. Licence in `assets/licenses/`.
@@ -181,7 +196,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   lasts while the screen is open.
 - **Long-press sheet** on any library row: Star/Unstar, Share, Open with another app, and Remove from recents
   (left out for a starred file that is already out of Recents).
-- **Source chips** pass `EXTRA_INITIAL_URI`. Caden can't check which Telegram folder exists without storage
+- **Source chips** (now the places in the Open file menu) pass `EXTRA_INITIAL_URI`. Caden can't check which Telegram folder exists without storage
   access, so it uses `Android/media/org.telegram.messenger/...` on Android 11+ and `Telegram/...` before.
 - **Background failures** (a failed save, say) are logged to logcat only, never sent anywhere.
 
@@ -414,11 +429,10 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   - The suggested file name is the document's name without its extension ("report.pdf", not "report.docx.pdf").
   - EPUB and PowerPoint have no Print.
 - **Light theme** (palette approved Dec 15, 2026): Settings > Appearance > Theme: System / Dark / Light, Dark by
-  default. A light token set (`CadenLightPalette`) beside the dark one; same layout and type.
-  - The window and the splash screen stay dark (the theme XML can't read the setting), and each screen holds its
-    first frame until the theme setting has been read (at most 1 s), so no frame shows the wrong theme.
-    Android's per-app night mode (`UiModeManager.setApplicationNightMode`) was tried and dropped: it outlives a
-    reinstall, and with a light system it gave a fresh install a light splash.
+  default until Dec 2026, now Light (see "UI direction C · Gallery"). A light token set (`CadenLightPalette`)
+  beside the dark one; same layout and type.
+  - Each screen holds its first frame until the theme setting has been read (at most 1 s), so no frame shows the
+    wrong theme. The window and splash were dark here; since direction C they follow the setting (below).
   - The system bars follow the theme (dark icons on the light theme).
   - Dark page (PDF and EPUB) always uses the dark palette, in either theme.
   - A theme change while a Word, sheet or book page is open recolours it without reloading. WebView doesn't
@@ -504,6 +518,105 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   looks damaged" is right for it. Real locked .docx files are covered by unit tests; real locked .doc and .xls
   files were checked on the emulator in Phase 6.
 
+## UI direction C · Gallery (Dec 2026)
+The user picked direction C from three on the "Caden UI directions" design canvas, and chose: light by default,
+the places in the Open file menu, real PDF pages and EPUB covers as previews (drawn cards for the rest), and the
+viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens sections were rewritten to match.
+
+**Step 1: theme, tokens and the Home shell**
+- **Light by default.** A Theme setting nobody chose (or an unknown stored value) is Light; anyone who picked Dark
+  or System keeps it. The light background is `#EEF0F4` (was `#F1F2F5`), so the white cards stand out. On the
+  light splash Android draws the icon on its own dark circle.
+- **Window and splash follow the setting.** `res/values` is light and `res/values-night` dark. On Android 12+
+  Caden tells Android the chosen theme with `UiModeManager.setApplicationNightMode` whenever the setting is shown
+  (Light = no, Dark = yes, System = auto), so the next cold start's splash and window match. Phase 7 dropped this
+  call because, with Dark as the default, a fresh install on a light phone got a light splash; with Light as the
+  default that is now right. `MainActivity` declares `configChanges="uiMode"` (the viewer already did), so
+  changing the theme doesn't recreate the screen. Before the setting is read the screen follows the window's night
+  mode, which on Android 12+ is the last chosen theme.
+- **Type tiles and badges use the bright type colours in both themes** (the dark set's `pdf`, `word`, `excel`
+  with their dark on-colours), as highlights already did; the light set's deeper type colours stay for small
+  markers. The chosen tab and the Open file button are "ink": `textPrimary` with `background` text.
+- **Home** is one screen with Recent / Starred / Folders tabs (`Role.Tab`, selected state for screen readers), not
+  three routes. The tab is kept across rotation; each tab keeps its scroll position; Back on Starred or Folders
+  goes to Recent. `BrowseRoute`, `StarredRoute` and the floating nav are gone; folders and type lists still open
+  as their own screens with Back.
+- **Recent tab**: three compact tiles (PDFs, Word, Excel, label left and icon right), "Opened lately", then a
+  grid of preview cards. The tiles stack as full-width rows when the widest label doesn't fit a third of the
+  width (measured, so it adapts to the text size and the screen, not a fixed font scale).
+- **Preview cards** (Recent, Starred and type lists): an adaptive grid, at least 160 dp per column (two on a
+  phone, five in landscape). Each card has a drawn preview (page lines in the type colour, a sheet grid, or a
+  book cover in the EPUB colour), the type badge, a progress bar along the foot when the page or percentage is
+  known, then the name and the detail line. Long-press opens the same actions sheet as before. The drawing starts
+  below the badge, so large text never covers it. Real pages and covers come in Step 2.
+- **Search results and folder contents keep the rows**; Folders is a list with Add folder at the end.
+- **Open file** is a button in the bottom-right corner of Home (28 dp up, or 8 dp above a taller navigation
+  bar); its menu has Any file, Downloads, WhatsApp, Telegram and Drive. Snackbars on Home sit above it.
+- **Removed**: `FloatingNavBar`, `SourceChip`, the dashed `OpenFileTile`, the nav tokens, `ic_home` and the
+  strings only they used.
+
+**Step 2: real previews** (`data/thumbs`)
+- **PDF**: page 1 only, through the viewer's `PdfBackends` (not `PdfDocumentRenderer`, which reads every page's
+  size first: 500 pages for one picture). No password is tried, so a locked PDF keeps its drawn card.
+- **EPUB**: `META-INF/container.xml`, then the package file, then the cover: the `cover-image` item (EPUB 3), the
+  item `<meta name="cover">` names (EPUB 2), or an image whose id or file name says "cover". Read with a small
+  zip reader of Caden's own (`ZipArchive`, central directory on the mapped file), so only the three entries are
+  inflated, not everything stored before them. The package file is scanned for a few tags and attributes rather
+  than parsed as XML: the same code runs in unit tests, and nothing a book refers to is ever fetched. Covers are
+  decoded small (`inSampleSize`, at most 4 MP), never at full size.
+- **Size**: 480 px wide, the top of the page or cover, at most square; a card crops that to its own shape from the
+  top. About a phone card's width in pixels (the plan said about 320, which looked soft on a 420 dpi screen).
+- **Caching**: memory, an LRU of 16 MB (the plan said about 8, but one preview is about 0.9 MB, so 8 MB held fewer
+  than Recent shows); disk, `cacheDir/thumbs/<key>.webp`, 20 MB trimmed to 16 MB by when each was last shown.
+  The key is a hash (SHA-256, as for inbox copies) of the file's address and size, so no address appears in a file
+  name and a replaced file of a new size gets a new preview. Files with no preview are remembered for the session
+  only, so a file that comes back (Drive online again) is tried again next time.
+- **At most two previews are made at once**, off the main thread. A card scrolled away before its turn cancels its
+  request; one already being made is finished and kept.
+- **Previews in memory show at once; others fade in** over the drawn card (`STANDARD_MS`). With a real cover
+  the EPUB badge takes the normal colours. On a cold start, previews read from disk appeared about 0.4 s after
+  Home's first frame on the emulator (debug build).
+- **Privacy**: a file that leaves the library (Remove from recents when not starred, Clear recents) loses its
+  preview too. Previews of folder files stay until trimmed; the cache is app-private and not backed up.
+- Scrolling Recent with previews on the emulator (debug build): 5.6% janky frames, median 17 ms, like other
+  emulator measurements limited by its virtual GPU.
+
+**Step 3: the viewer restyle and the Mark up panel**
+- **Top bar** (every viewer): back on `surface`, the type badge (the same `FileTypeBadge` as the preview cards),
+  then the name. While the Mark up panel is open, Search, Star and More step aside, and an ink **Save copy**
+  shows when there is something to save (the same save flow as the More menu).
+- **Controls are a panel** on `surface` with 28 dp top corners: PDF has the slider, then Pages, Mark up, Dark page,
+  Go to page and Share; EPUB has the chapter and progress line, then Chapters, Dark page and Share. The buttons
+  are labelled tiles; Dark page is now an on/off tile (ink when on), so the "Dark page off" string went. Tiles
+  wrap onto more rows when they don't fit at least 56 dp each (large text). The Thumbnails sheet is now "Pages".
+  The mockup's drag handle was left out: the panel doesn't drag.
+- **The panel measures itself.** Pages and the snackbar are padded by the panel's real height (it changes with
+  text size, wrapping and which panel shows), not a fixed estimate; `PdfControlsHeight` is only the first guess.
+  The panel takes every touch, so a tap on it never reaches the page under it.
+- **Highlight and Note go through the selection bar, not at once (deviation from the plan).** The plan said a
+  selection would be highlighted the moment it ended. A long press selects one word and the handles come after,
+  so "the moment it ended" would highlight that one word before the reader could stretch it. With the Highlight
+  tool the bar shows Copy and one **Highlight** button with a dot in the panel's colour; with Note, Copy and
+  **Add note**. Fill form (and Sign) keep the usual bar. Outside the panel the bar is as before.
+- **Sign is an action, not a mode**: it starts placing the signature (or drawing one) on the page on show; the
+  placement bar is now a panel too (Cancel or Remove, then an ink Place), and the Mark up panel comes back after.
+- **Fill form** shows a stronger field wash (`formFieldStrong`, the Word blue at 32%) and a hint; fields stay
+  tappable in every mode, as before. The first tool is Highlight, or Fill form on a PDF without text.
+- **Hidden tools**: Sign where Caden can't write marks, Fill form without a form, and Highlight and Note on a PDF
+  with no text. Android reports search support per device, not whether a file has text, so when the panel first
+  opens Caden reads the text of the page on show and the first 20 pages (about 0.1 s on the drawing-only test
+  file); with none, Highlight and Note go and a line says why. They show for that moment while it looks.
+- **Colour**: the four existing highlight colours, chosen in the panel; a new note takes it too.
+- **While marking up**, a tap on the page doesn't hide the bars, and Back closes the panel (after any open sheet
+  or dialog, before leaving the file).
+- **Undo** (one button, for this session): adding or deleting a highlight or note, changing a colour or a note,
+  and placing, moving or removing a signature, newest first, up to 100 steps. A deleted mark comes back with its
+  old id (Room never reuses ids). Form entries aren't undoable: you change them by editing the field. The
+  history is kept through rotation and lost when the file closes.
+- New tokens: the viewer panel (`PanelRadius` 28, `PanelElevation` 8, padding 16, gap 12, tiles at least 56 × 64 dp
+  with 8 dp gaps, 22 dp icons, 30 dp swatches, 48 dp buttons), `InkButtonPadding`, `ViewerBadgeGap`, the
+  `toolLabel` style (Inter 12 sp semibold) and `formFieldStrong`. `ControlsVerticalPadding` stays for the sheets.
+
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
@@ -559,3 +672,13 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Form entries and placed signatures are lost** if Android ends Caden before a copy is saved.
 - **Cold start was timed on the emulator**; the phone is the checkpoint.
 - **Mark-up is PDF only**; other formats are view-only. The original file is never changed.
+- **Undo is for this session only** and doesn't cover form entries (see Step 3 of "UI direction C · Gallery").
+- **A PDF whose text starts after page 20** (and not on the page on show when Mark up opens) is taken for a scan:
+  Highlight and Note are hidden until it is opened again on a page with text.
+- **On Android 8 to 11 the splash follows the phone's dark setting**, not Caden's Theme, because Android can only
+  be told an app's theme from Android 12. The screen itself always shows the chosen theme.
+- **Previews**: a file changed in place to one of exactly the same size keeps its old preview until the cache trims
+  it. SVG covers, zip64 books and books over 256 MB keep the drawn card. A provider that only hands out pipes (some
+  cloud files) is copied into the cache first, as for viewing.
+- **Android keeps the app's theme for the splash through a reinstall** (found in Phase 7), so after reinstalling,
+  the first splash can show the theme picked before; Caden then starts in Light and tells Android so.

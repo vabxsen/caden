@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.Color
 import com.vabxsen.caden.data.db.MarkColor
 
 /**
- * Design-system colour tokens (direction C: Tiles), in a dark set and a light set with the same names. Screens
- * read these, never raw hex values.
+ * Design-system colour tokens (direction C · Gallery), in a light set (the default) and a dark set with the same
+ * names. Screens read these, never raw hex values.
  */
 @Immutable
 data class CadenColors(
@@ -67,14 +67,29 @@ data class CadenColors(
     /** PDF form fields that can be filled in: a faint blue wash over the paper, as most PDF apps show them. */
     val formField: Color get() = CadenDarkPalette.word.copy(alpha = 0.16f)
 
+    /** The same, stronger, while the Mark up panel's Fill form tool is chosen. */
+    val formFieldStrong: Color get() = CadenDarkPalette.word.copy(alpha = 0.32f)
+
     /**
      * "Dark page" is a reading mode, not part of the app's look: its page and ink keep the dark set's colours
      * in both themes.
      */
     val darkPage: CadenColors get() = CadenDarkPalette
+
+    /**
+     * The Home type tiles: the bright type colours with their dark text, the same in both themes (the C mockup's
+     * tiles on the light background).
+     */
+    val tiles: CadenColors get() = CadenDarkPalette
+
+    /** "Ink" controls (the chosen tab, Open file, Save copy, the chosen tool): [textPrimary] filled, this on top. */
+    val onInk: Color get() = background
+
+    /** A file preview's paper while its page is drawn, and behind drawn cards. */
+    val previewPaper: Color get() = paper
 }
 
-/** The dark set, Caden's default. Its accent is the PDF orange. */
+/** The dark set (Settings, Theme, Dark). Its accent is the PDF orange. */
 val CadenDarkPalette = CadenColors(
     background = Color(0xFF121316),
     surface = Color(0xFF1D1F24),
@@ -102,11 +117,12 @@ val CadenDarkPalette = CadenColors(
 )
 
 /**
- * The light set (approved 2026-12-15): the same roles on a light background. The accent is a deeper orange so
- * it reads on white; the type colours are a step deeper than the dark set's. On-colours and paper are unchanged.
+ * The light set, Caden's default (approved 2026-12-15; background from direction C · Gallery, 2026-12-19): the
+ * same roles on a light background. The accent is a deeper orange so it reads on white; the type colours are a
+ * step deeper than the dark set's. On-colours and paper are unchanged.
  */
 val CadenLightPalette = CadenColors(
-    background = Color(0xFFF1F2F5),
+    background = Color(0xFFEEF0F4),
     surface = Color(0xFFFFFFFF),
     border = Color(0xFFDADDE3),
     borderDashed = Color(0xFFB3B8C2),
@@ -131,7 +147,7 @@ val CadenLightPalette = CadenColors(
     highlightYellow = CadenDarkPalette.highlightYellow,
 )
 
-internal val LocalCadenColors = staticCompositionLocalOf { CadenDarkPalette }
+internal val LocalCadenColors = staticCompositionLocalOf { CadenLightPalette }
 
 /** Material 3 scheme built only from Caden tokens, so no default M3 colour leaks into components. */
 internal fun CadenColors.toMaterialColorScheme(dark: Boolean): ColorScheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(

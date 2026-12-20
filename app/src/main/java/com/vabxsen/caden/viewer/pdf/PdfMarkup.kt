@@ -61,6 +61,10 @@ class PdfMarkupHooks(
     val onSignature: (Int) -> Unit,
     /** A form field that can be filled in was tapped. */
     val onField: (PdfFormField) -> Unit,
+    /** The Mark up panel's chosen tool while it is open (read in composition: it is state). */
+    val tool: () -> MarkupTool? = { null },
+    /** The colour new highlights and notes get from the Mark up panel. */
+    val color: () -> MarkColor = { MarkColor.YELLOW },
 )
 
 /** The highlight on [page]'s marks under [point] (page points), allowing [slop] points; the newest wins. */

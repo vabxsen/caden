@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import com.vabxsen.caden.data.db.MarkColor
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenMotion
 import com.vabxsen.caden.viewer.PagePill
@@ -314,6 +315,8 @@ fun PdfPager(
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
+                tool = markup?.tool?.invoke(),
+                toolColor = markup?.color?.invoke() ?: MarkColor.YELLOW,
             )
         }
 

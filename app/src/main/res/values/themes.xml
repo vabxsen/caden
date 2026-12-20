@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-        The window and splash screen are always dark, #121316, so there is no white flash. The light theme is
-        drawn by Compose; each screen holds its first frame until the Theme setting is read.
+        The window and splash screen use the theme's background (light, or dark from values-night), so there is
+        no flash of the other one. On Android 12+ Caden tells the system which theme it chose
+        (ui/theme/SystemBars.kt), so the splash matches; before that it follows the phone's dark setting. Each
+        screen holds its first frame until the Theme setting is read.
     -->
     <style name="Base.Theme.Caden" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/caden_background</item>

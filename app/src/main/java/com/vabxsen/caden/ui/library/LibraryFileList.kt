@@ -2,7 +2,6 @@ package com.vabxsen.caden.ui.library
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,20 +30,6 @@ import com.vabxsen.caden.ui.components.markerColor
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
 import com.vabxsen.caden.viewer.ViewerIntents
-
-/** Library files as rows: tap opens, long-press asks for the actions sheet. */
-@Composable
-fun LibraryFileList(
-    files: List<LibraryFileUi>,
-    onOpen: (LibraryFileUi) -> Unit,
-    onLongPress: (LibraryFileUi) -> Unit,
-    modifier: Modifier = Modifier,
-    withSize: Boolean = false,
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(CadenDimens.RowGap)) {
-        files.forEach { file -> LibraryFileRow(file, onOpen, onLongPress, withSize = withSize) }
-    }
-}
 
 /** One library file: tap opens, long-press asks for the actions sheet. For lazy lists. */
 @Composable

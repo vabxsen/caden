@@ -9,8 +9,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import com.vabxsen.caden.data.settings.ThemeMode
 
 /**
- * Caden's look in the dark or the light token set, chosen by the Theme setting ([theme]; null until it is read,
- * which shows the default, dark). No dynamic colour.
+ * Caden's look in the light or the dark token set, chosen by the Theme setting ([theme]; null until it is read,
+ * see [isDarkTheme]). Light is the default. No dynamic colour.
  */
 @Composable
 fun CadenTheme(theme: ThemeMode?, content: @Composable () -> Unit) {
@@ -30,13 +30,17 @@ fun CadenTheme(theme: ThemeMode?, content: @Composable () -> Unit) {
     }
 }
 
-/** Whether [theme] means the dark set: System follows the device's dark theme, and the default is dark. */
+/**
+ * Whether [theme] means the dark set. System follows the device's dark theme. Before the setting is read (null),
+ * it follows the window's night mode: on Android 12+ Caden tells Android the chosen theme (see
+ * [syncAppNightMode]), so a slow first read doesn't flash the other theme.
+ */
 @Composable
 @ReadOnlyComposable
 fun isDarkTheme(theme: ThemeMode?): Boolean = when (theme) {
     ThemeMode.LIGHT -> false
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    ThemeMode.DARK, null -> true
+    ThemeMode.SYSTEM, null -> isSystemInDarkTheme()
+    ThemeMode.DARK -> true
 }
 
 /** Accessors for the design-system tokens, e.g. `CadenTheme.colors.pdf`. */

@@ -74,7 +74,7 @@ fun SearchScreen(
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     var selected by remember { mutableStateOf<LibraryFileUi?>(null) }
 
-    CadenListScreen(clearNav = false, modifier = Modifier.imePadding()) {
+    CadenListScreen(modifier = Modifier.imePadding()) {
         item(key = "field", contentType = "field") {
             Row(
                 modifier = Modifier.fillMaxWidth(),

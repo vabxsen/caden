@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.unit.Dp
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -86,6 +87,8 @@ import com.vabxsen.caden.viewer.office.WordDocument
 import com.vabxsen.caden.viewer.pdf.JumpToPageDialog
 import com.vabxsen.caden.viewer.pdf.PageSize
 import com.vabxsen.caden.viewer.pdf.PdfControls
+import com.vabxsen.caden.viewer.pdf.MarkupPanel
+import com.vabxsen.caden.viewer.pdf.MarkupTool
 import com.vabxsen.caden.viewer.pdf.PdfControlsHeight
 import com.vabxsen.caden.viewer.pdf.PdfHooks
 import com.vabxsen.caden.viewer.pdf.PdfLinkTarget
@@ -221,6 +224,11 @@ private fun ViewerContentScreen(
     val markupUi = remember(markup) { PdfMarkupUiState() }
     val markupState = markup?.state?.collectAsStateWithLifecycle()?.value
     val placing = markupState?.placing
+    // The Mark up panel, docked under the pages in place of the controls.
+    val markupOpen = markup != null && markupUi.panelOpen
+    // How tall the bottom panel on show is (above the navigation bar), so the pages and snackbar keep clear of it.
+    var bottomPanel by remember { mutableStateOf(PdfControlsHeight) }
+    val onPanelHeight: (Dp) -> Unit = { bottomPanel = it }
     val book = content as? ViewerContent.Office
     val isBook = book?.format == OfficeFormat.EPUB
     val isWord = book?.format == OfficeFormat.DOCX && book.ready
@@ -229,7 +237,7 @@ private fun ViewerContentScreen(
     val twoPages = state.twoPages && wideWindow && content is ViewerContent.Pdf && content.pageSizes.size > 1
     // Tapping hides the bar only while reading pages (PDF, Word, PowerPoint and books); search always keeps it.
     val pagedDocument = content is ViewerContent.Pdf || book?.format?.paged == true || isBook
-    val barVisible = chromeVisible || !pagedDocument || state.search.open
+    val barVisible = chromeVisible || !pagedDocument || state.search.open || markupOpen
     // The PDF and book controls come and go with the top bar, and make way for the search bar.
     val controlsVisible = (content is ViewerContent.Pdf || (isBook && book.ready)) && barVisible && !state.search.open
     FullScreenEffect(fullScreen = !barVisible)
@@ -238,6 +246,7 @@ private fun ViewerContentScreen(
     // Form entries and signatures live only in a saved copy: ask before they are lost.
     val unsaved = markupState?.unsaved == true
     BackHandler(enabled = unsaved && placing == null && !state.search.open) { markupUi.confirmLeave = true }
+    BackHandler(enabled = markupOpen && placing == null && !state.search.open) { markupUi.panelOpen = false }
     BackHandler(enabled = placing != null) { markup?.cancelPlacing() }
     val onBackPressed: () -> Unit = { if (unsaved) markupUi.confirmLeave = true else callbacks.onBack() }
 
@@ -341,6 +350,11 @@ private fun ViewerContentScreen(
         }
         else -> null
     }
+    // There are form entries or signatures, or marks this device can write, and no copy is being written.
+    val canSaveCopy = markup != null && markupState != null && !markupState.saving && (
+        markupState.formEdited || markupState.signatures.isNotEmpty() ||
+            (markup.canWriteMarkup && markupState.marks.isNotEmpty())
+        )
     // Reading options that don't need another app.
     val readingMenu = listOfNotNull(
         ViewerAction(stringResource(R.string.viewer_contents), R.drawable.ic_list) { showContents = true }
@@ -357,12 +371,7 @@ private fun ViewerContentScreen(
                 markupUi.sign(controller, markupState?.savedSignature, pdfPage)
             }
         },
-        ViewerAction(stringResource(R.string.save_copy), R.drawable.ic_save, saveCopy).takeIf {
-            markup != null && markupState != null && markupState.saving.not() && (
-                markupState.formEdited || markupState.signatures.isNotEmpty() ||
-                    (markup.canWriteMarkup && markupState.marks.isNotEmpty())
-                )
-        },
+        ViewerAction(stringResource(R.string.save_copy), R.drawable.ic_save, saveCopy).takeIf { canSaveCopy },
         print?.let { ViewerAction(stringResource(R.string.viewer_print), R.drawable.ic_printer, it) },
     )
     val menu = if (file != null && canHandOff) {
@@ -381,6 +390,13 @@ private fun ViewerContentScreen(
         readingMenu
     }
 
+    // A bottom panel is on show: the controls, the Mark up panel, or placing a signature.
+    val panelShown = controlsVisible || placing != null || (markupOpen && !state.search.open)
+    val panelEnter = fadeIn(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) +
+        slideInVertically(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) { it / 2 }
+    val panelExit = fadeOut(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) +
+        slideOutVertically(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) { it / 2 }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -393,7 +409,10 @@ private fun ViewerContentScreen(
                 val pageMarks = markupState?.pageMarks
                 val pageSignatures = markupState?.pageSignatures
                 val movingId = placing?.existingId
-                val look = remember(state.darkPage, search.open, search.pdfMatches, search.current, pageMarks, pageSignatures, movingId) {
+                val strongFields = markupOpen && markupUi.tool == MarkupTool.FILL
+                val look = remember(
+                    state.darkPage, search.open, search.pdfMatches, search.current, pageMarks, pageSignatures, movingId, strongFields,
+                ) {
                     PdfLook(
                         darkPage = state.darkPage,
                         matches = search.pdfMatches.takeIf { search.open },
@@ -404,8 +423,11 @@ private fun ViewerContentScreen(
                             if (movingId == null) all else all.mapValues { (_, list) -> list.filterNot { it.id == movingId } }
                         },
                         canSign = content.markup.canWriteMarkup,
+                        strongFields = strongFields,
                     )
                 }
+                // While marking up, a tap on the page doesn't hide the bars.
+                val onPageTap = { if (!markupOpen) chromeVisible = !chromeVisible }
                 val markupHooks = rememberPdfMarkupHooks(content.markup, markupUi)
                 if (state.horizontal) {
                     PdfPager(
@@ -415,7 +437,7 @@ private fun ViewerContentScreen(
                         look = look,
                         twoPages = twoPages,
                         chromeVisible = barVisible,
-                        onTap = { chromeVisible = !chromeVisible },
+                        onTap = onPageTap,
                         onLink = onPdfLink,
                         onCopy = onPdfCopy,
                         markup = markupHooks,
@@ -429,8 +451,8 @@ private fun ViewerContentScreen(
                         look = look,
                         twoPages = twoPages,
                         chromeVisible = barVisible,
-                        bottomControls = PdfControlsHeight,
-                        onTap = { chromeVisible = !chromeVisible },
+                        bottomControls = bottomPanel,
+                        onTap = onPageTap,
                         onLink = onPdfLink,
                         onCopy = onPdfCopy,
                         markup = markupHooks,
@@ -505,26 +527,28 @@ private fun ViewerContentScreen(
                     onClose = callbacks.onCloseSearch,
                 )
             } else {
+                // While marking up the bar is back, type and name, then Save copy once there is something to save.
                 ViewerTopBar(
                     title = state.title ?: untitled,
+                    kind = file?.kind,
                     onBack = onBackPressed,
-                    onSearch = callbacks.onOpenSearch.takeIf { state.searchable },
-                    star = state.libraryUri?.takeIf { !state.missingFromLibrary }?.let {
+                    onSearch = callbacks.onOpenSearch.takeIf { state.searchable && !markupOpen },
+                    star = state.libraryUri?.takeIf { !state.missingFromLibrary && !markupOpen }?.let {
                         ViewerStar(state.starred, callbacks.onToggleStar)
                     },
-                    menu = menu,
+                    menu = if (markupOpen) emptyList() else menu,
+                    onSaveCopy = saveCopy.takeIf { markupOpen && canSaveCopy },
                 )
             }
         }
 
         if (content is ViewerContent.Pdf) {
+            val controller = content.markup
             AnimatedVisibility(
-                visible = controlsVisible && placing == null,
+                visible = controlsVisible && placing == null && !markupOpen,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) +
-                    slideInVertically(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
-                exit = fadeOut(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) +
-                    slideOutVertically(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
+                enter = panelEnter,
+                exit = panelExit,
             ) {
                 PdfControls(
                     currentPage = pdfPage,
@@ -532,13 +556,34 @@ private fun ViewerContentScreen(
                     darkPage = state.darkPage,
                     onSeek = callbacks.onJumpToPage,
                     onThumbnails = { showThumbnails = true },
+                    onMarkup = { markupUi.openPanel(controller, pdfPage) }.takeIf {
+                        controller.canMark || controller.canWriteMarkup || controller.canFillForms
+                    },
                     onToggleDark = callbacks.onToggleDark,
                     onJumpToPage = { showJump = true },
                     onShare = share.takeIf { canHandOff },
+                    onContentHeight = onPanelHeight,
                 )
             }
+            AnimatedVisibility(
+                visible = markupOpen && placing == null && !state.search.open && markupState != null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = panelEnter,
+                exit = panelExit,
+            ) {
+                if (markupState != null) {
+                    MarkupPanel(
+                        controller = controller,
+                        state = markupState,
+                        ui = markupUi,
+                        currentPage = pdfPage,
+                        pageCount = content.pageSizes.size,
+                        onContentHeight = onPanelHeight,
+                    )
+                }
+            }
             if (placing != null) {
-                SignaturePlacementBar(placing, content.markup, Modifier.align(Alignment.BottomCenter))
+                SignaturePlacementBar(placing, controller, Modifier.align(Alignment.BottomCenter), onContentHeight = onPanelHeight)
             }
         }
 
@@ -546,10 +591,8 @@ private fun ViewerContentScreen(
             AnimatedVisibility(
                 visible = controlsVisible,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) +
-                    slideInVertically(tween(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
-                exit = fadeOut(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) +
-                    slideOutVertically(tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing)) { it / 2 },
+                enter = panelEnter,
+                exit = panelExit,
             ) {
                 EpubControls(
                     chapter = book.chapters.getOrNull(book.chapter)?.label,
@@ -558,6 +601,7 @@ private fun ViewerContentScreen(
                     onChapters = { showContents = true },
                     onToggleDark = callbacks.onToggleDark,
                     onShare = share.takeIf { canHandOff },
+                    onContentHeight = onPanelHeight,
                 )
             }
         }
@@ -567,7 +611,7 @@ private fun ViewerContentScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(viewerInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .then(if (controlsVisible) Modifier.padding(bottom = PdfControlsHeight) else Modifier)
+                .then(if (panelShown) Modifier.padding(bottom = bottomPanel) else Modifier)
                 .padding(horizontal = CadenDimens.ScreenHorizontal, vertical = CadenDimens.SectionGap),
         )
     }

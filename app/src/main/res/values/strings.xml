@@ -12,17 +12,19 @@
     <string name="action_cancel">Cancel</string>
 
     <!-- Bottom nav -->
-    <string name="nav_home">Home</string>
-    <string name="nav_browse">Browse</string>
-    <string name="nav_starred">Starred</string>
+    <string name="tab_recent">Recent</string>
+    <string name="tab_starred">Starred</string>
+    <string name="tab_folders">Folders</string>
 
     <!-- Home -->
     <string name="tile_pdfs">PDFs</string>
     <string name="tile_word">Word</string>
     <string name="tile_excel">Excel</string>
     <string name="tile_open_file">Open file</string>
-    <string name="section_sources">Sources</string>
-    <string name="section_recent">Recent</string>
+    <string name="open_file_any">Any file</string>
+    <string name="home_opened_lately">Opened lately</string>
+    <!-- Screen readers: what a long press on a file card does. -->
+    <string name="file_actions">More actions</string>
     <string name="source_downloads">Downloads</string>
     <string name="source_whatsapp">WhatsApp</string>
     <string name="source_telegram">Telegram</string>
@@ -203,9 +205,8 @@
     <string name="error_display">Caden couldn\'t show this file</string>
     <string name="error_webview">Opening this file needs Android System WebView. Update it, then try again.</string>
     <!-- PDF controls -->
-    <string name="pdf_thumbnails">Thumbnails</string>
+    <string name="pdf_pages">Pages</string>
     <string name="pdf_dark_page_on">Dark page</string>
-    <string name="pdf_dark_page_off">Normal page</string>
     <string name="pdf_jump_to_page">Go to page</string>
     <string name="pdf_jump_go">Go</string>
     <string name="pdf_jump_range">1 to %1$d</string>
@@ -247,6 +248,20 @@
     <string name="sign_place">Place</string>
     <string name="sign_remove">Remove</string>
     <string name="save_copy">Save a copy</string>
+    <string name="save_copy_short">Save copy</string>
+    <!-- The Mark up panel (direction C) -->
+    <string name="markup_title">Mark up</string>
+    <string name="markup_highlight">Highlight</string>
+    <string name="markup_fill">Fill form</string>
+    <string name="markup_hint_highlight">Select text, then tap Highlight.</string>
+    <string name="markup_hint_note">Select text, then tap Add note.</string>
+    <string name="markup_hint_fill">Tap a field to fill it in.</string>
+    <string name="markup_hint_sign">Tap Sign to put your signature on this page.</string>
+    <string name="markup_no_text">This PDF has no text to select, so it can’t be highlighted.</string>
+    <string name="markup_colour">Colour</string>
+    <string name="markup_undo">Undo</string>
+    <string name="markup_done">Done</string>
+    <string name="selection_add_note">Add note</string>
     <string name="save_copy_saved">Saved a copy</string>
     <string name="save_copy_open">Open</string>
     <string name="save_copy_failed">The copy couldn’t be saved</string>

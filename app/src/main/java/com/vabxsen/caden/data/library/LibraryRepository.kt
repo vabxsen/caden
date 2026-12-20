@@ -10,6 +10,7 @@ import com.vabxsen.caden.data.files.FileResult
 import com.vabxsen.caden.data.files.FolderUris
 import com.vabxsen.caden.data.files.InboxPolicy
 import com.vabxsen.caden.data.files.OpenedFile
+import com.vabxsen.caden.data.thumbs.ThumbnailRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +36,7 @@ sealed interface RecordResult {
 class LibraryRepository @Inject constructor(
     private val dao: RecentFileDao,
     private val files: FileRepository,
+    private val thumbnails: ThumbnailRepository,
 ) {
     /** Serialises adding files, so inbox copies and their clean-up never race. */
     private val recordLock = Mutex()
@@ -167,6 +169,7 @@ class LibraryRepository @Inject constructor(
     private suspend fun forget(entry: RecentFile) {
         dao.delete(entry.uri)
         if (entry.isInboxCopy) files.deleteInboxCopy(entry.uri.toUri()) else files.releaseReadAccess(entry.uri.toUri())
+        thumbnails.forget(entry.uri, entry.sizeBytes)
     }
 
     /** Whether [entry] can still be reopened and is the same file as [opened]. */

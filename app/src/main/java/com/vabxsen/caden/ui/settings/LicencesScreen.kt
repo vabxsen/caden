@@ -64,7 +64,7 @@ private val BundledComponents = listOf(
 @Composable
 fun LicencesScreen(onBack: () -> Unit) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    CadenScreen(clearNav = false) {
+    CadenScreen {
         ScreenHeader(title = stringResource(R.string.settings_licences), onBack = onBack)
         Spacer(Modifier.height(CadenDimens.SectionGap))
         BundledComponents.forEach { component ->

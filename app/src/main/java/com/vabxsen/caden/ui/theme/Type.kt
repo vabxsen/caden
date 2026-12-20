@@ -45,12 +45,22 @@ data class CadenTypography(
     val wordmark: TextStyle,
     val screenTitle: TextStyle,
     val tileLabel: TextStyle,
+    /** Recent / Starred / Folders. */
+    val tabLabel: TextStyle,
+    /** The file-type badge on a preview card ("PDF"). */
+    val badge: TextStyle,
+    /** A book's name on its drawn cover. */
+    val coverTitle: TextStyle,
+    /** A heading inside a screen, such as "Opened lately". */
+    val sectionTitle: TextStyle,
     val fileName: TextStyle,
     val metadata: TextStyle,
     val sectionLabel: TextStyle,
     val chipLabel: TextStyle,
     val body: TextStyle,
     val button: TextStyle,
+    /** A labelled tile in the viewer's panels ("Mark up", "Dark page"). */
+    val toolLabel: TextStyle,
     /** "34 / 82" page counter, with tabular figures so it does not jiggle while scrolling. */
     val pageNumber: TextStyle,
     /** Text files read as plain text. */
@@ -86,9 +96,34 @@ val CadenTextStyles = CadenTypography(
     tileLabel = TextStyle(
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
         letterSpacing = (-0.01).em,
+    ),
+    tabLabel = TextStyle(
+        fontFamily = Inter,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    badge = TextStyle(
+        fontFamily = Inter,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.04.em,
+    ),
+    coverTitle = TextStyle(
+        fontFamily = SpaceGrotesk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 21.sp,
+    ),
+    sectionTitle = TextStyle(
+        fontFamily = SpaceGrotesk,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
     ),
     fileName = TextStyle(
         fontFamily = Inter,
@@ -126,6 +161,12 @@ val CadenTextStyles = CadenTypography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
+    ),
+    toolLabel = TextStyle(
+        fontFamily = Inter,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
     ),
     pageNumber = TextStyle(
         fontFamily = Inter,

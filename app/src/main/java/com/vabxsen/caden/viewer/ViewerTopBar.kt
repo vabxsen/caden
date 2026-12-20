@@ -36,7 +36,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.vabxsen.caden.R
+import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.ui.components.CadenIconButton
+import com.vabxsen.caden.ui.components.CadenInkButton
+import com.vabxsen.caden.ui.components.FileTypeBadge
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
@@ -60,15 +63,20 @@ internal class ViewerAction(
 /** The top bar's star button: shown once the file is in Caden's library. */
 internal class ViewerStar(val starred: Boolean, val onToggle: () -> Unit)
 
-/** Shared viewer top bar: back, file name (one line), search where supported, star, and a More menu. */
+/**
+ * Shared viewer top bar: back, the type badge and file name (one line), then Save copy while marking up
+ * ([onSaveCopy], ink), search where supported, star, and a More menu.
+ */
 @Composable
 internal fun ViewerTopBar(
     title: String,
+    kind: FileKind?,
     onBack: () -> Unit,
     onSearch: (() -> Unit)?,
     star: ViewerStar?,
     menu: List<ViewerAction>,
     modifier: Modifier = Modifier,
+    onSaveCopy: (() -> Unit)? = null,
 ) {
     val colors = CadenTheme.colors
     Row(
@@ -86,6 +94,10 @@ internal fun ViewerTopBar(
             onClick = onBack,
         )
         Spacer(Modifier.width(CadenDimens.ViewerBarTitleGap))
+        if (kind != null) {
+            FileTypeBadge(kind)
+            Spacer(Modifier.width(CadenDimens.ViewerBadgeGap))
+        }
         Text(
             text = title,
             style = CadenTheme.type.fileName,
@@ -96,7 +108,13 @@ internal fun ViewerTopBar(
                 .weight(1f)
                 .semantics { heading() },
         )
-        if (onSearch != null || star != null || menu.isNotEmpty()) Spacer(Modifier.width(CadenDimens.ViewerBarTitleGap))
+        if (onSaveCopy != null || onSearch != null || star != null || menu.isNotEmpty()) {
+            Spacer(Modifier.width(CadenDimens.ViewerBarTitleGap))
+        }
+        if (onSaveCopy != null) {
+            CadenInkButton(text = stringResource(R.string.save_copy_short), onClick = onSaveCopy)
+            if (onSearch != null || star != null || menu.isNotEmpty()) Spacer(Modifier.width(CadenDimens.ViewerBarActionGap))
+        }
         if (onSearch != null) {
             CadenIconButton(
                 icon = R.drawable.ic_search,

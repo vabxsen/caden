@@ -39,6 +39,11 @@ class MarkRepository @Inject constructor(private val dao: PdfMarkDao) {
 
     suspend fun delete(id: Long) = dao.delete(id)
 
+    /** Puts back a deleted [mark] as it was, id and all (ids are never reused), for Undo. */
+    suspend fun restore(mark: PdfMark) {
+        dao.insert(mark)
+    }
+
     companion object {
         /** Longer selections keep only this much of their text (their boxes are kept whole). */
         const val MAX_TEXT = 10_000

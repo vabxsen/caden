@@ -1,15 +1,9 @@
 package com.vabxsen.caden.viewer.pdf
 
 import android.graphics.RectF
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -20,20 +14,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import com.vabxsen.caden.R
 import com.vabxsen.caden.data.db.MarkBoxes
 import com.vabxsen.caden.data.db.MarkColor
 import com.vabxsen.caden.data.db.PdfMark
 import com.vabxsen.caden.data.markup.Signature
-import com.vabxsen.caden.ui.components.CadenButton
 import com.vabxsen.caden.ui.components.CadenDialog
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
-import com.vabxsen.caden.viewer.viewerInsets
+import com.vabxsen.caden.viewer.PanelButton
+import com.vabxsen.caden.viewer.ViewerPanel
 
-/** A note being written: on a new highlight over [selection], or on highlight [markId]. */
+/** A note being written: on a new highlight over [selection] (in [color]), or on highlight [markId]. */
 internal sealed interface NoteTarget {
-    data class New(val selection: PdfTextSelection) : NoteTarget
+    data class New(val selection: PdfTextSelection, val color: MarkColor = MarkColor.YELLOW) : NoteTarget
 
     data class Existing(val markId: Long, val initial: String) : NoteTarget
 }
@@ -41,9 +36,14 @@ internal sealed interface NoteTarget {
 /** Where a signature goes once drawn: page [page], fitted to [field] if it is for a signature box. */
 internal data class SignTarget(val page: Int, val field: RectF?)
 
-/** Which mark-up sheet or dialog is open over the pages. */
+/** Which mark-up sheet, dialog or panel is open over the pages. */
 @Stable
 internal class PdfMarkupUiState {
+    /** The Mark up panel is docked under the pages, with [tool] chosen and [color] for new highlights and notes. */
+    var panelOpen by mutableStateOf(false)
+    var tool by mutableStateOf<MarkupTool?>(null)
+    var color by mutableStateOf(MarkColor.YELLOW)
+
     /** The highlight whose sheet is open. */
     var markSheet by mutableStateOf<Long?>(null)
     var note by mutableStateOf<NoteTarget?>(null)
@@ -62,6 +62,19 @@ internal class PdfMarkupUiState {
     /** The viewer closes once the copy saved from the leave dialog is written. */
     var leaveAfterSave by mutableStateOf(false)
 
+    /** Opens the Mark up panel over page [page], first time with the first tool this PDF can use. */
+    fun openPanel(controller: PdfMarkupController, page: Int) {
+        controller.checkText(page)
+        if (tool == null) {
+            tool = when {
+                controller.canMark -> MarkupTool.HIGHLIGHT
+                controller.canFillForms -> MarkupTool.FILL
+                else -> null
+            }
+        }
+        panelOpen = true
+    }
+
     /** Sign on [page] (or in signature box [field]): with the saved signature, else draw one first. */
     fun sign(controller: PdfMarkupController, saved: Signature?, page: Int, field: RectF? = null) {
         if (saved != null) controller.startPlacing(page, field) else drawFor = SignTarget(page, field)
@@ -76,9 +89,11 @@ internal fun rememberPdfMarkupHooks(controller: PdfMarkupController, ui: PdfMark
             canMark = controller.canMark,
             canSign = controller.canWriteMarkup,
             onHighlight = { selection, color -> controller.highlight(selection, color) },
-            onNote = { selection -> ui.note = NoteTarget.New(selection) },
+            onNote = { selection -> ui.note = NoteTarget.New(selection, ui.color) },
             onMark = { id -> ui.markSheet = id },
             onSignature = controller::startMoving,
+            tool = { ui.tool.takeIf { ui.panelOpen } },
+            color = { ui.color },
             onField = { field ->
                 when (field.type) {
                     PdfFieldType.CHECKBOX, PdfFieldType.RADIO ->
@@ -96,36 +111,49 @@ internal fun rememberPdfMarkupHooks(controller: PdfMarkupController, ui: PdfMark
     }
 
 /**
- * The bar under the pages while a signature is being placed: how to move it, then Cancel (or Remove, for one
- * already placed) and Place.
+ * The panel under the pages while a signature is being placed: how to move it, then Cancel (or Remove, for one
+ * already placed) and Place. [onContentHeight] gets its height above the navigation bar.
  */
 @Composable
-internal fun SignaturePlacementBar(placing: SignaturePlacementState, controller: PdfMarkupController, modifier: Modifier = Modifier) {
-    val colors = CadenTheme.colors
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.background)
-            .windowInsetsPadding(viewerInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(horizontal = CadenDimens.ScreenHorizontal, vertical = CadenDimens.ControlsVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(CadenDimens.ControlsGap),
-    ) {
+internal fun SignaturePlacementBar(
+    placing: SignaturePlacementState,
+    controller: PdfMarkupController,
+    modifier: Modifier = Modifier,
+    onContentHeight: ((Dp) -> Unit)? = null,
+) {
+    ViewerPanel(modifier = modifier, onContentHeight = onContentHeight) {
         Text(
             text = stringResource(R.string.sign_place_hint),
             style = CadenTheme.type.metadata,
-            color = colors.textSecondary,
+            color = CadenTheme.colors.textSecondary,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(CadenDimens.ChipGap, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(CadenDimens.PanelTileGap),
         ) {
             if (placing.existingId != null) {
-                CadenButton(text = stringResource(R.string.sign_remove), onClick = controller::removePlacing, icon = R.drawable.ic_trash)
+                PanelButton(
+                    text = stringResource(R.string.sign_remove),
+                    onClick = controller::removePlacing,
+                    icon = R.drawable.ic_trash,
+                    modifier = Modifier.weight(1f),
+                )
             } else {
-                CadenButton(text = stringResource(R.string.action_cancel), onClick = controller::cancelPlacing, icon = R.drawable.ic_x)
+                PanelButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = controller::cancelPlacing,
+                    icon = R.drawable.ic_x,
+                    modifier = Modifier.weight(1f),
+                )
             }
-            CadenButton(text = stringResource(R.string.sign_place), onClick = controller::place, icon = R.drawable.ic_check)
+            PanelButton(
+                text = stringResource(R.string.sign_place),
+                onClick = controller::place,
+                icon = R.drawable.ic_check,
+                ink = true,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -178,7 +206,7 @@ internal fun PdfMarkupDialogs(
                 when (target) {
                     is NoteTarget.New -> controller.highlight(
                         target.selection,
-                        MarkColor.YELLOW,
+                        target.color,
                         note = text.trim().takeIf { it.isNotEmpty() },
                     )
                     is NoteTarget.Existing -> controller.setNote(target.markId, text)

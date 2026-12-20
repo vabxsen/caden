@@ -48,6 +48,13 @@ data class PdfMarkupState(
     val savedSignature: Signature? = null,
     val placing: SignaturePlacementState? = null,
     val saving: Boolean = false,
+    /** There is a change to highlights, notes or signatures that Undo can take back. */
+    val canUndo: Boolean = false,
+    /**
+     * The PDF has text to select (so highlights and notes can be made): null until [PdfMarkupController.checkText]
+     * has looked, false for a scan or drawing.
+     */
+    val hasText: Boolean? = null,
 )
 
 /** What came of "Save a copy". */
@@ -93,6 +100,10 @@ class PdfMarkupController(
     private val key = MutableStateFlow<String?>(null)
     private var nextSignatureId = 1
 
+    /** Changes made while the file is open, for Undo. */
+    private val history = UndoStack<MarkupStep>()
+    private var textChecked = false
+
     init {
         scope.launch { fileKey.collect { key.value = it } }
         scope.launch {
@@ -105,6 +116,24 @@ class PdfMarkupController(
         }
     }
 
+    /**
+     * Looks once for text to select: on page [page] (the one on show) and the first [TEXT_CHECK_PAGES] pages, so a
+     * long scan isn't read page by page. Sets [PdfMarkupState.hasText].
+     */
+    fun checkText(page: Int) {
+        if (textChecked) return
+        textChecked = true
+        if (!canMark) {
+            _state.update { it.copy(hasText = false) }
+            return
+        }
+        scope.launch {
+            val pages = (sequenceOf(page) + (0 until minOf(loader.pageCount, TEXT_CHECK_PAGES)).asSequence()).distinct()
+            val found = pages.any { document.text(it).isNotBlank() }
+            _state.update { it.copy(hasText = found) }
+        }
+    }
+
     /** "Save a copy" is offered: there are form entries or signatures, or marks this device can write. */
     val canSaveCopy: Boolean
         get() = _state.value.let { it.formEdited || it.signatures.isNotEmpty() || (canWriteMarkup && it.marks.isNotEmpty()) }
@@ -113,22 +142,56 @@ class PdfMarkupController(
         if (!canMark || selection.boxes.isEmpty()) return
         scope.launch {
             val fileKey = key.filterNotNull().first()
-            withContext(NonCancellable) {
+            val id = withContext(NonCancellable) {
                 markRepository.add(fileKey, selection.page, selection.boxes, selection.text, color, note)
             }
+            record(MarkupStep.MarkAdded(id))
         }
     }
 
     fun setColor(id: Long, color: MarkColor) {
+        MarkupUndo.recolor(mark(id), color)?.let(::record)
         scope.launch { markRepository.setColor(id, color) }
     }
 
     fun setNote(id: Long, note: String) {
+        MarkupUndo.renote(mark(id), note)?.let(::record)
         scope.launch { markRepository.setNote(id, note) }
     }
 
     fun delete(id: Long) {
+        mark(id)?.let { record(MarkupStep.MarkDeleted(it)) }
         scope.launch { markRepository.delete(id) }
+    }
+
+    /** Takes back the newest change to highlights, notes or placed signatures. */
+    fun undo() {
+        val step = history.pop() ?: return
+        _state.update { it.copy(canUndo = history.canUndo) }
+        when (step) {
+            is MarkupStep.MarkAdded -> scope.launch { markRepository.delete(step.id) }
+            is MarkupStep.MarkDeleted -> scope.launch { withContext(NonCancellable) { markRepository.restore(step.mark) } }
+            is MarkupStep.MarkRecolored -> scope.launch { markRepository.setColor(step.id, step.before) }
+            is MarkupStep.NoteChanged -> scope.launch { markRepository.setNote(step.id, step.before) }
+            is MarkupStep.SignatureAdded -> updateSignatures { MarkupUndo.remove(it, step.id, PlacedSignature::id) }
+            is MarkupStep.SignatureChanged -> updateSignatures { MarkupUndo.restore(it, step.before, PlacedSignature::id) }
+        }
+    }
+
+    private fun record(step: MarkupStep) {
+        history.push(step)
+        _state.update { it.copy(canUndo = true) }
+    }
+
+    private fun updateSignatures(change: (List<PlacedSignature>) -> List<PlacedSignature>) {
+        _state.update { state ->
+            val signatures = change(state.signatures)
+            state.copy(
+                signatures = signatures,
+                pageSignatures = signatures.groupBy { it.page },
+                unsaved = state.formEdited || signatures.isNotEmpty(),
+            )
+        }
     }
 
     fun mark(id: Long): PdfMark? = _state.value.marks.firstOrNull { it.id == id }
@@ -171,6 +234,9 @@ class PdfMarkupController(
     fun place() {
         val placing = _state.value.placing ?: return
         val bounds = placing.bounds ?: return
+        val before = placing.existingId?.let { id -> _state.value.signatures.firstOrNull { it.id == id } }
+        // The id the new signature is about to get, below.
+        record(before?.let { MarkupStep.SignatureChanged(it) } ?: MarkupStep.SignatureAdded(placing.existingId ?: nextSignatureId))
         _state.update { state ->
             val id = placing.existingId ?: nextSignatureId++
             val placed = PlacedSignature(id, placing.page, RectF(bounds), placing.signature)
@@ -188,6 +254,7 @@ class PdfMarkupController(
     /** Takes the signature being moved off the page. */
     fun removePlacing() {
         val id = _state.value.placing?.existingId
+        _state.value.signatures.firstOrNull { it.id == id }?.let { record(MarkupStep.SignatureChanged(it)) }
         _state.update { state ->
             val signatures = if (id == null) state.signatures else state.signatures.filterNot { it.id == id }
             state.copy(
@@ -292,5 +359,8 @@ class PdfMarkupController(
     private companion object {
         /** A note's box in a saved copy is its highlight's colour this strong over white, so its text reads well. */
         const val NOTE_TINT = 0.4f
+
+        /** How many pages from the start are looked at for text before deciding a PDF has none. */
+        const val TEXT_CHECK_PAGES = 20
     }
 }

@@ -15,15 +15,17 @@ object CadenDimens {
     // Touch
     val MinTouchTarget = 44.dp
 
-    // File-type tiles
-    val TileHeight = 120.dp
-    val TileRadius = 22.dp
-    val TilePadding = 16.dp
-    val TileGap = 12.dp
-    val TileIcon = 26.dp
-    val DashedBorderWidth = 1.5.dp
-    val DashLength = 5.dp
-    val DashGap = 4.dp
+    // Type tiles: three across on Home (PDFs, Word, Excel). They grow with large fonts instead of cutting text.
+    val TileHeight = 64.dp
+    val TileRadius = 18.dp
+    val TileHorizontalPadding = 14.dp
+    val TileVerticalPadding = 12.dp
+    val TileGap = 10.dp
+    val TileIcon = 18.dp
+    val TileIconGap = 8.dp
+
+    /** Dialogs keep the rounder corner of the earlier, larger tiles. */
+    val DialogRadius = 22.dp
 
     // Source chips (40dp visual, centred in a 44dp touch target)
     val ChipHeight = 40.dp
@@ -42,18 +44,57 @@ object CadenDimens {
     val IconButtonSize = 44.dp
     val IconButtonIcon = 20.dp
 
-    // Floating nav pill
-    val NavHeight = 64.dp
-    val NavBottomOffset = 24.dp
-    val NavBorderWidth = 1.dp
-    val NavInnerPadding = 8.dp
-    val NavItemWidth = 64.dp
-    val NavItemHeight = 48.dp
-    val NavItemGap = 4.dp
-    val NavIcon = 22.dp
+    // Library tabs (Recent / Starred / Folders): a white track with the chosen tab filled in ink.
+    val TabRowHeight = 44.dp
+    val TabInset = 4.dp
+    val TabGap = 4.dp
+    val TabRowTopGap = 16.dp
 
-    /** Space to leave under scrolling content so the floating nav never covers it. */
-    val NavClearance = NavHeight + NavBottomOffset + 16.dp
+    // Open file button: bottom-right on Home, above the system navigation bar.
+    val FabHeight = 56.dp
+    val FabStartPadding = 16.dp
+    val FabEndPadding = 20.dp
+    val FabIcon = 20.dp
+    val FabIconGap = 10.dp
+    val FabEdgeOffset = 20.dp
+    val FabBottomOffset = 28.dp
+    val FabElevation = 6.dp
+    /** The least space between the Open file button and the system navigation bar. */
+    val FabNavBarGap = 8.dp
+    /** Space between a snackbar and the Open file button under it. */
+    val SnackbarGap = 12.dp
+
+    /** Space to leave under scrolling content so the Open file button never covers the last item. */
+    val FabClearance = FabHeight + FabBottomOffset + 16.dp
+
+    // File grid (Recent, Starred, type lists): preview cards, two columns on a phone, more where there's room.
+    val GridMinCellWidth = 160.dp
+    val GridColumnGap = 12.dp
+    val GridRowGap = 16.dp
+    val PreviewHeight = 150.dp
+    val PreviewRadius = 16.dp
+    val CardElevation = 1.dp
+    val PreviewToName = 8.dp
+    val NameToDetail = 2.dp
+    val BadgeHeight = 20.dp
+    val BadgeHorizontalPadding = 7.dp
+    val BadgeRadius = 6.dp
+    val BadgeInset = 10.dp
+    val ProgressBarHeight = 4.dp
+
+    // Drawn previews (files with no picture of their own): page lines, a sheet grid or a book cover.
+    /** Space between the type badge and the drawing under it (the drawing starts 34 dp down at 100% text). */
+    val PreviewBadgeGap = 4.dp
+    val PreviewDocSide = 22.dp
+    val PreviewSheetSide = 14.dp
+    val PreviewTitleLine = 6.dp
+    val PreviewLine = 4.dp
+    val PreviewLineGap = 6.dp
+    val PreviewSheetHeader = 14.dp
+    val PreviewSheetCellWidth = 34.dp
+    val PreviewSheetCellHeight = 16.dp
+    val PreviewGridLine = 1.dp
+    val PreviewCoverPadding = 16.dp
 
     // Misc
     val TypeDot = 8.dp
@@ -71,6 +112,8 @@ object CadenDimens {
     val ViewerBarHeight = 60.dp
     val ViewerBarTitleGap = 14.dp
     val ViewerBarActionGap = 8.dp
+    /** The type badge before the file name. */
+    val ViewerBadgeGap = 8.dp
     val PageGap = 12.dp
 
     /** PDF pages can be shown in pairs in landscape, or on windows at least this wide. */
@@ -105,11 +148,30 @@ object CadenDimens {
     val DialogButtonGap = 8.dp
     val LicenceTextPadding = 16.dp
 
-    // PDF viewer controls
-    /** Bottom controls: page slider row, then the button row. */
-    val ControlsVerticalPadding = 8.dp
-    val ControlsGap = 4.dp
+    // Viewer panels (direction C): the PDF and book controls, the Mark up panel, placing a signature
+    /** A panel on `surface` along the foot of the viewer, its top corners rounded. */
+    val PanelRadius = 28.dp
+    val PanelElevation = 8.dp
+    val PanelVerticalPadding = 16.dp
+    /** Between a panel's rows. */
+    val PanelGap = 12.dp
+    /** A labelled tile: at least this wide (wider with larger text; a row that doesn't fit wraps). */
+    val PanelTileMinWidth = 56.dp
+    val PanelTileHeight = 64.dp
+    val PanelTileGap = 8.dp
+    val PanelTilePadding = 4.dp
+    val PanelTileIcon = 22.dp
+    val PanelTileIconGap = 6.dp
+    /** The Mark up panel's colours: a dot this size in a [MinTouchTarget] circle, ringed when chosen. */
+    val PanelSwatch = 30.dp
+    val PanelSwatchGap = 6.dp
+    /** Undo and Done. */
+    val PanelButtonHeight = 48.dp
     val SliderPageLabelWidth = 36.dp
+    /** Above and below the rows in the contents, highlight and choice sheets. */
+    val ControlsVerticalPadding = 8.dp
+    /** The ink "Save copy" button in the viewer's top bar. */
+    val InkButtonPadding = 16.dp
     /** Thumbnails sheet: 3 columns, this far apart, with a 2 dp orange outline on the current page. */
     val ThumbnailGap = 12.dp
 
