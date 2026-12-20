@@ -176,7 +176,7 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 - PDF scroll direction: Vertical / Horizontal (page by page).
 - Keep screen on while reading: on/off.
 - Clear recents. Saved signature.
-- About: version, open-source licences for the bundled JS libraries and fonts.
+- About: version; **Check for updates**, which opens the latest GitHub release (`github.com/vabxsen/caden/releases/latest`) in the browser, since Caden itself never goes online; open-source licences for the bundled JS libraries and fonts.
 
 **6. Viewers**: PDF, Office (docx/xlsx/csv/doc/xls/pptx), EPUB and Text, each described in its own section below. All viewers share a top bar: a back button on `surface`, the type badge, the file name (one line, ellipsis), and actions (search where supported, star, more menu with Share, Open with another app, File info).
 

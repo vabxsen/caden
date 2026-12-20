@@ -49,6 +49,9 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   - The checkpoint itself (release APK, cold start and the 10-minute session) is still to run on a real phone.
 - All nine phases are built. Release builds are signed with the user's own key (Dec 18, 2026; see Phase 9
   decisions): `assembleRelease` gives `app-release.apk` and `bundleRelease` `app-release.aab` for Play.
+- **Version 1.0.1** (versionCode 2, Dec 20, 2026): the new UI. The code went to 2 so it installs over 1.0.0.
+- **Check for updates** in Settings › About (Dec 20, 2026): opens the latest GitHub release in the browser (see
+  "Check for updates" below).
 - **New UI, direction C · Gallery (Dec 19, 2026)**, chosen by the user from three directions on a design canvas, in
   three steps (see "UI direction C · Gallery" below). **Step 1 (theme, tokens and the Home shell): built**, not
   committed. `assembleDebug`, `lint` (0 errors; warnings are the dependency versions only) and 145 unit tests pass
@@ -617,6 +620,16 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
   with 8 dp gaps, 22 dp icons, 30 dp swatches, 48 dp buttons), `InkButtonPadding`, `ViewerBadgeGap`, the
   `toolLabel` style (Inter 12 sp semibold) and `formFieldStrong`. `ControlsVerticalPadding` stays for the sheets.
 
+## Check for updates (Dec 2026)
+- **The browser checks, not Caden.** The spec forbids internet access ("The app must not be able to go online"),
+  so Caden can't ask a server for the newest version or download it. The user chose (over the Play Store page)
+  a row in Settings › About that opens `https://github.com/vabxsen/caden/releases/latest` in the browser, under
+  "Version", so the installed version is right above it to compare. The newest APK is downloaded there and
+  installed over the old one (same key, higher versionCode). No permission or dependency was added.
+- **Each version has to be published as a GitHub release** with its signed `app-release.apk` attached; until
+  the first one, GitHub shows an empty releases list. Every release needs a higher `versionCode`.
+- If no app can open the page, a snackbar says so (the link message the PDF viewer already uses).
+
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
@@ -671,6 +684,8 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - **Notes in a saved copy use Helvetica**, so text outside Western European characters won't show in them.
 - **Form entries and placed signatures are lost** if Android ends Caden before a copy is saved.
 - **Cold start was timed on the emulator**; the phone is the checkpoint.
+- **Check for updates can't tell whether there is an update**: it only opens the releases page, which is up to
+  date only once each version is published there.
 - **Mark-up is PDF only**; other formats are view-only. The original file is never changed.
 - **Undo is for this session only** and doesn't cover form entries (see Step 3 of "UI direction C · Gallery").
 - **A PDF whose text starts after page 20** (and not on the page on show when Mark up opens) is taken for a scan:

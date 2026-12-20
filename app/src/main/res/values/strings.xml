@@ -102,6 +102,8 @@
     <string name="settings_signature_deleted">Signature deleted</string>
     <string name="settings_recents_cleared">Recents cleared</string>
     <string name="settings_licences">Open-source licences</string>
+    <string name="settings_check_updates">Check for updates</string>
+    <string name="settings_check_updates_detail">Opens the latest release on GitHub</string>
     <string name="licence_expanded">Expanded</string>
     <string name="licence_collapsed">Collapsed</string>
     <string name="settings_default_viewer">Default viewer</string>

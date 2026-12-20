@@ -1,6 +1,8 @@
 package com.vabxsen.caden.ui.settings
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -61,6 +64,9 @@ import com.vabxsen.caden.ui.library.SheetAction
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
 import com.vabxsen.caden.viewer.typeNameRes
+
+/** Caden's newest release on GitHub; GitHub shows the list of releases while there is none. */
+private const val RELEASES_URL = "https://github.com/vabxsen/caden/releases/latest"
 
 /** Settings: which app opens each file type, reading settings, Clear recents, and About. */
 @Composable
@@ -176,27 +182,26 @@ fun SettingsScreen(
                 color = colors.textSecondary,
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = CadenDimens.MinTouchTarget)
-                .clickable(role = Role.Button, onClick = onOpenLicences),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.settings_licences),
-                style = CadenTheme.type.fileName,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(CadenDimens.LabelGap))
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_right),
-                contentDescription = null,
-                modifier = Modifier.size(CadenDimens.IconButtonIcon),
-                tint = colors.textSecondary,
-            )
-        }
+        val noBrowserMessage = stringResource(R.string.pdf_link_no_app)
+        AboutLinkRow(
+            title = stringResource(R.string.settings_check_updates),
+            detail = stringResource(R.string.settings_check_updates_detail),
+            icon = R.drawable.ic_open_external,
+            onClick = {
+                // The browser checks, not Caden: Caden has no internet access (see "Check for updates" in NOTES.md).
+                val intent = Intent(Intent.ACTION_VIEW, RELEASES_URL.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+                try {
+                    context.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    onMessage(noBrowserMessage)
+                }
+            },
+        )
+        AboutLinkRow(
+            title = stringResource(R.string.settings_licences),
+            icon = R.drawable.ic_chevron_right,
+            onClick = onOpenLicences,
+        )
     }
 
     if (state.confirmClearRecents) {
@@ -436,3 +441,30 @@ private val FileKind.defaultLabelRes: Int
         // Not offered (see FileKind.defaultViewerKinds).
         FileKind.DOC, FileKind.XLS, FileKind.PPTX, FileKind.EPUB -> typeNameRes
     }
+
+/** A row in About that goes somewhere: [title], an optional [detail] line under it, and [icon] at the end. */
+@Composable
+private fun AboutLinkRow(title: String, @DrawableRes icon: Int, onClick: () -> Unit, detail: String? = null) {
+    val colors = CadenTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = CadenDimens.MinTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = CadenTheme.type.fileName, color = colors.textPrimary)
+            if (detail != null) {
+                Text(text = detail, style = CadenTheme.type.metadata, color = colors.textSecondary)
+            }
+        }
+        Spacer(Modifier.width(CadenDimens.LabelGap))
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(CadenDimens.IconButtonIcon),
+            tint = colors.textSecondary,
+        )
+    }
+}
