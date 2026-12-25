@@ -52,12 +52,14 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Version 1.0.1** (versionCode 2, Dec 20, 2026): the new UI. The code went to 2 so it installs over 1.0.0.
 - **Check for updates** in Settings › About (Dec 20, 2026): opens the latest GitHub release in the browser (see
   "Check for updates" below).
-- **Speed work (Dec 20 to 25, 2026)**, not in a release yet (1.0.1 is without it):
+- **Version 1.0.2** (versionCode 3, Dec 25, 2026): the speed work, every phone file in the lists, and nine bug fixes (the
+  next two entries and "Bug fixes" below).
+- **Speed work (Dec 20 to 25, 2026)**, first released in 1.0.2:
   - Word, Excel, CSV, PowerPoint and EPUB files open faster: WebView starts early, the file is read while the
     scripts load, and only the sheet on show is read.
   - Caden's own startup profile was added.
   - `testDebugUnitTest` (168 tests, new: the WebView guess), `assembleDebug` and `lint` pass. See "Speed" below.
-- **Every phone file in the lists (Dec 25, 2026)**, not in a release yet: with Android's All files access, PDFs, Word, Excel
+- **Every phone file in the lists (Dec 25, 2026)**, first released in 1.0.2: with Android's All files access, PDFs, Word, Excel
   and Search show every file on the phone without "Find more" (see "All files on the phone" below).
   `testDebugUnitTest` (173 tests), `assembleDebug` and `lint` (the 4 known version warnings) pass. Checked on the
   Android 17 emulator only.
