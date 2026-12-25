@@ -38,7 +38,10 @@ import javax.inject.Singleton
 @Immutable
 data class FolderChild(val documentId: String, val name: String)
 
-/** A file Caden can open, inside a granted folder. [uri] is a document URI under the folder's tree. */
+/**
+ * A file Caden can open but may not have opened yet: inside a granted folder ([uri] is a document URI under the
+ * folder's tree), or anywhere on the phone ([PhoneFileRepository]; [uri] is its address in the phone's index).
+ */
 @Immutable
 data class FolderFile(
     val uri: String,
@@ -46,8 +49,8 @@ data class FolderFile(
     val kind: FileKind,
     val sizeBytes: Long?,
     val lastModified: Long?,
-    /** The granted folder it was found in, for the line under its name. */
-    val folderName: String,
+    /** The folder it was found in, for the line under its name. Null at the top of the phone's storage. */
+    val folderName: String?,
 )
 
 /** One level of a granted folder: subfolders first, then supported files, each by name. */

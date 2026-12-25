@@ -27,9 +27,9 @@ data class LibraryFileUi(
     val pageCount: Int?,
     val starred: Boolean,
     val inRecents: Boolean,
-    /** False for a file found in a granted folder that Caden hasn't opened yet (it can't be starred). */
+    /** False for a file found in a folder or on the phone that Caden hasn't opened yet (it can't be starred). */
     val inLibrary: Boolean = true,
-    /** The granted folder a not-yet-opened file was found in; shown under its name. */
+    /** The folder a not-yet-opened file was found in; shown under its name. */
     val folderName: String? = null,
 )
 
@@ -45,7 +45,7 @@ fun RecentFile.toUi(): LibraryFileUi = LibraryFileUi(
     inRecents = inRecents,
 )
 
-/** A file in a granted folder, for Search and the type lists. Sorted by "recent" as of its last change. */
+/** A file found in a folder or on the phone, for Search and the type lists. Sorted by "recent" as of its last change. */
 fun FolderFile.toUi(): LibraryFileUi = LibraryFileUi(
     uri = uri,
     name = name,
@@ -95,7 +95,14 @@ fun libraryDetail(file: LibraryFileUi, withSize: Boolean = false): String {
 }
 
 /**
- * Files from granted folders that aren't already in [known]. A file Caden opened another way (Open with, the
+ * Files found in granted folders and on the phone, each once. A file in both keeps its folder address, the one
+ * the Folders tab opens it by.
+ */
+fun foundFiles(inFolders: List<FolderFile>, onPhone: List<FolderFile>): List<FolderFile> =
+    if (inFolders.isEmpty()) onPhone else inFolders + onPhone.notIn(inFolders.map { it.toUi() })
+
+/**
+ * Found files that aren't already in [known]. A file Caden opened another way (Open with, the
  * picker) has a different address from the same file in a folder, so a file with the same name and size as
  * a library entry counts as that entry.
  */

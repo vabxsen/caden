@@ -57,6 +57,10 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
     scripts load, and only the sheet on show is read.
   - Caden's own startup profile was added.
   - `testDebugUnitTest` (168 tests, new: the WebView guess), `assembleDebug` and `lint` pass. See "Speed" below.
+- **Every phone file in the lists (Dec 25, 2026)**, not in a release yet: with Android's All files access, PDFs, Word, Excel
+  and Search show every file on the phone without "Find more" (see "All files on the phone" below).
+  `testDebugUnitTest` (173 tests), `assembleDebug` and `lint` (the 4 known version warnings) pass. Checked on the
+  Android 17 emulator only.
 - **New UI, direction C · Gallery (Dec 19, 2026)**, chosen by the user from three directions on a design canvas, in
   three steps (see "UI direction C · Gallery" below). **Step 1 (theme, tokens and the Home shell): built**, not
   committed. `assembleDebug`, `lint` (0 errors; warnings are the dependency versions only) and 145 unit tests pass
@@ -108,7 +112,8 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   per-device file grants that are useless on another device.
 - **No INTERNET**: the manifest has `INTERNET tools:node="remove"` as a guard, so no library can merge it in.
   The merger prints a harmless warning about it ("no other declaration present").
-  The only merged permission is androidx.core's internal `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+  The other merged permissions are the two for storage (see "All files on the phone") and androidx.core's internal
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
 - **Phase 1 stubs** (Browse, Starred, Search, Settings, type lists) have no ViewModels yet; each gets its
   ViewModel and `UiState` in the phase that gives it data. Since Phase 3, Home, Starred and the type
   lists have theirs; Browse, Search and Settings get them in Phase 5.
@@ -733,7 +738,43 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
   - *Other SheetJS options:* reading without styles or without dates saved under 10% each, and would change what
     is shown.
 
+## All files on the phone (Dec 2026)
+- **The user asked for every file by default, without "Find more".** The spec banned broad storage permissions, so
+  they were asked, and chose All files access (over adding folders by hand) for the type lists and Search (over a
+  new All tab on Home). `CADEN_SPEC.md` and `CLAUDE.md` were changed to match.
+- **Why that permission:** since Android 13, `READ_EXTERNAL_STORAGE` does nothing and the media permissions leave out
+  documents. The folder picker refuses Download and the top of the storage. Only `MANAGE_EXTERNAL_STORAGE` covers
+  every document.
+  - Android can't grant it by default: the user turns it on once, on a system screen.
+  - That screen says the app may also change and delete files. Caden never does: it only writes
+    (or cleans up) the new files the user saves from it.
+  - Android 8 to 10 have no such switch, so `READ_EXTERNAL_STORAGE` (up to API 29) is asked for in a box.
+    `requestLegacyExternalStorage` makes it cover documents on Android 10.
+- **Google Play** only accepts this permission after a declaration in the Play Console, which it can reject. It
+  lists document management apps among the permitted uses. GitHub releases aren't affected.
+- **How it works** (`PhoneFileRepository`): one query of Android's file index (`MediaStore.Files`), by type and by
+  file ending. No folder is walked and no file is opened. Hidden folders and other apps' private ones are left out.
+  - *Live:* while a list or Search is on screen it watches the index and reads it again after a change, at most
+    about once a second.
+  - *Files Android hasn't scanned:* a file written straight to storage is marked "pending" and hidden until
+    Android's next full scan. Those are included; they show no size until then. Unfinished downloads are also
+    pending, but have an expiry date (`DATE_EXPIRES`), so they stay out.
+  - *Same file twice:* a file already in Recents or Starred, or in a granted folder, shows once (same address, or
+    same name and size, as before).
+  - *No copies:* a phone file is reopened by its index address, so it needs no inbox copy
+    (`FileRepository.hasPersistedAccess`).
+- **"Find more" is hidden once access is on.** Cloud files are still under Open file on Home.
+- **Checked on the emulator:** 18 PDFs, 9 Word and 8 Excel files listed, the same as in the index; 2,000 extra PDFs;
+  a file added and deleted with the list open; Share from a file never opened; access turned off again.
+
 ## Known limitations (to fill in as phases land)
+- **All files access was only tried on Android 17.** The Android 8 to 10 path (a permission box, folder names from
+  paths) and memory cards haven't been run.
+- **If All files access is turned off again**, files opened from the phone lists stay in Recents but can't be opened until
+  it is back on: Caden says "no longer available" and offers to remove them, as the spec asks for lost access.
+  (Opening a file Caden had lost access to used to crash, because Android refuses to pass on access that isn't
+  held; `ViewerIntents.open` now handles that.)
+- **A copy of a file you have opened**, with the same name and size in another folder, is not listed separately.
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no
   crashes. Frame times there are limited by the emulator's virtual GPU: the UI thread takes about 2 ms per
   frame at the median and 7 ms at p90. Real-phone smoothness is the Phase 2 checkpoint. Debug builds of
@@ -750,7 +791,7 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - **The DAO tests are instrumented** (they need a phone or emulator: `gradlew connectedDebugAndroidTest`).
 - **Dark page recolours photos and colour too** (it maps the whole page, not just text and paper).
 - **Folder search reads names only**, from an in-memory index capped at 5,000 files and 8 levels; files past
-  that are listed in their folder but not found by Search. Room's name search ignores case for ASCII only
+  that are listed in their folder but not found by Search (unless they are on the phone and All files access is on). Room's name search ignores case for ASCII only
   (`LIKE`), so a library entry named "École" isn't found by "école"; folder files match in full Unicode.
 - **Folder rows** use a folder icon, which doesn't line up exactly with the colour bars of file rows.
 - **Folders on removable or cloud providers** list as fast as the provider answers; a provider that is slow

@@ -102,7 +102,16 @@ val FileKind.tileLabelRes: Int
         FileKind.XLSX, FileKind.XLS, FileKind.CSV -> R.string.tile_excel
     }
 
-/** One-line empty state for a type list. */
+/** One-line empty state for a type list that shows every file on the phone. */
+@get:StringRes
+val FileKind.typeListNoneRes: Int
+    get() = when (this) {
+        FileKind.PDF -> R.string.type_list_none_pdf
+        FileKind.DOCX, FileKind.DOC, FileKind.TXT, FileKind.PPTX, FileKind.EPUB -> R.string.type_list_none_word
+        FileKind.XLSX, FileKind.XLS, FileKind.CSV -> R.string.type_list_none_excel
+    }
+
+/** One-line empty state for a type list without access to the phone's files. */
 @get:StringRes
 val FileKind.typeListEmptyRes: Int
     get() = when (this) {

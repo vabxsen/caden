@@ -35,6 +35,19 @@ class FolderFileMergeTest {
     }
 
     @Test
+    fun aPhoneFileAlsoInAFolderShowsOnceFromTheFolder() {
+        val inFolder = folder("tree/work/a", "a.pdf", 10)
+        val onPhone = listOf(folder("media/1", "A.pdf", 10), folder("media/2", "b.pdf", 20))
+        assertEquals(listOf("tree/work/a", "media/2"), foundFiles(listOf(inFolder), onPhone).map { it.uri })
+    }
+
+    @Test
+    fun withoutFoldersEveryPhoneFileShows() {
+        val onPhone = listOf(folder("media/1", "a.pdf", 10), folder("media/2", "b.pdf", 20))
+        assertEquals(onPhone, foundFiles(emptyList(), onPhone))
+    }
+
+    @Test
     fun unknownSizeOnlyMatchesByUri() {
         val files = listOf(folder("tree/x", "x.pdf", null))
         assertEquals(1, files.notIn(listOf(known("media/1", "x.pdf", null))).size)

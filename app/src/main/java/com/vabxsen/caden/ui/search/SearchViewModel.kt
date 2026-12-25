@@ -7,8 +7,10 @@ import com.vabxsen.caden.data.files.FileKind
 import com.vabxsen.caden.data.library.FolderFile
 import com.vabxsen.caden.data.library.FolderRepository
 import com.vabxsen.caden.data.library.LibraryRepository
+import com.vabxsen.caden.data.library.PhoneFileRepository
 import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.library.LibraryListViewModel
+import com.vabxsen.caden.ui.library.foundFiles
 import com.vabxsen.caden.ui.library.notIn
 import com.vabxsen.caden.ui.library.toUi
 import com.vabxsen.caden.ui.theme.CadenMotion
@@ -37,28 +39,37 @@ data class SearchGroup(val kind: FileKind, val files: List<LibraryFileUi>)
 data class SearchUiState(
     val searched: String = "",
     val groups: List<SearchGroup> = emptyList(),
-    /** Folders are still being read for the first time; more results may appear. */
+    /** The phone or folders are still being read for the first time; more results may appear. */
     val indexing: Boolean = false,
+    /** Whether Caden may see every file on the phone. If not, Search offers to turn that on. */
+    val phoneAccess: Boolean = true,
 ) {
     val empty: Boolean get() = groups.isEmpty()
 }
 
 /**
- * Searches file names in Recents, Starred and the granted folders as the user types (250 ms after the
- * last key). Results are grouped by type, in the order of the Home tiles.
+ * Searches file names in Recents, Starred, the granted folders and, with access, the whole phone as the user types
+ * (250 ms after the last key). Results are grouped by type, in the order of the Home tiles.
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     library: LibraryRepository,
-    folders: FolderRepository,
+    private val folders: FolderRepository,
+    private val phone: PhoneFileRepository,
     private val savedState: SavedStateHandle,
 ) : LibraryListViewModel(library) {
 
     private val query = savedState.getStateFlow(KEY_QUERY, "")
 
     init {
+        refresh()
+    }
+
+    /** Looks for new files, and for access being turned on or off. */
+    fun refresh() {
         folders.refreshIndex()
+        phone.refresh()
     }
 
     private val known = query
@@ -75,21 +86,22 @@ class SearchViewModel @Inject constructor(
         }
 
     val uiState: StateFlow<SearchUiState> =
-        combine(known, folders.index) { (text, fromLibrary), index ->
-            if (text.isEmpty()) return@combine SearchUiState(indexing = !index.scanned)
-            val fromFolders = index.files
-                .filter { it.matches(text) }
-                .notIn(fromLibrary)
-                .take(LibraryRepository.SEARCH_LIMIT)
-                .map { it.toUi() }
-            val all = fromLibrary + fromFolders
+        combine(known, folders.index, phone.index) { (text, fromLibrary), inFolders, onPhone ->
+            val indexing = !inFolders.scanned || (onPhone.access && !onPhone.scanned)
+            if (text.isEmpty()) return@combine SearchUiState(indexing = indexing, phoneAccess = onPhone.access)
+            val found = foundFiles(
+                inFolders = inFolders.files.filter { it.matches(text) },
+                onPhone = onPhone.files.filter { it.matches(text) },
+            ).notIn(fromLibrary).map { it.toUi() }
+            val all = fromLibrary + found
             SearchUiState(
                 searched = text,
                 // Old Word and Excel files sit with the new ones.
                 groups = FileKind.entries.filter { it.group == it }.mapNotNull { kind ->
                     all.filter { it.kind.group == kind }.takeIf { it.isNotEmpty() }?.let { SearchGroup(kind, it) }
                 },
-                indexing = !index.scanned,
+                indexing = indexing,
+                phoneAccess = onPhone.access,
             )
         }
             .flowOn(Dispatchers.Default)

@@ -42,7 +42,16 @@
     <string name="type_list_empty_pdf">PDFs you open show up here</string>
     <string name="type_list_empty_word">Word documents you open show up here</string>
     <string name="type_list_empty_excel">Spreadsheets you open show up here</string>
+    <!-- The same, once Caden may see every file on the phone -->
+    <string name="type_list_none_pdf">No PDFs on this phone</string>
+    <string name="type_list_none_word">No Word documents on this phone</string>
+    <string name="type_list_none_excel">No spreadsheets on this phone</string>
     <string name="type_list_find_more">Find more</string>
+    <!-- Asking to see every file (type lists and Search) -->
+    <string name="phone_access_title">Show every file on this phone</string>
+    <string name="phone_access_body">Allow access to all files once, and Caden lists them here by itself. It only reads them, and it can\'t go online.</string>
+    <string name="phone_access_allow">Allow access</string>
+    <string name="phone_access_no_settings">Couldn\'t open Android\'s settings for this</string>
     <string name="sort_description">Sort, by %1$s</string>
     <string name="sort_recent">Recent</string>
     <string name="sort_name">Name</string>
@@ -65,7 +74,7 @@
     <!-- Search -->
     <string name="search_hint">Search file names</string>
     <string name="search_no_results">No files match</string>
-    <string name="search_looking">Still reading your folders…</string>
+    <string name="search_looking">Still looking for files…</string>
     <string name="search_group_pdf">PDF</string>
     <string name="search_group_word">Word</string>
     <string name="search_group_excel">Excel</string>

@@ -59,7 +59,7 @@ Project settings:
 - Kotlin version catalog (`libs.versions.toml`) for all dependencies.
 - Release build with R8 minify and resource shrinking on. Target APK size under 10 MB.
 - No `INTERNET` permission in the manifest. The app must not be able to go online.
-- No broad storage permissions (`READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`). All file access goes through the Storage Access Framework.
+- Storage permissions (changed Dec 25, 2026): `MANAGE_EXTERNAL_STORAGE` ("All files access"), and `READ_EXTERNAL_STORAGE` on Android 8 to 10 only, so the type lists and Search can show every file on the phone. Optional: Caden asks in those screens and works without it. It only reads with it, through `MediaStore` and `ContentResolver`. All other file access goes through the Storage Access Framework.
 
 Package layout:
 
@@ -157,8 +157,8 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 **2. Type list** (PDFs / Word / Excel)
 
 - Title in Space Grotesk with the type colour as a small dot.
-- Every known file of that type as preview cards: recents plus files found in granted folders. Sort menu: Recent, Name, Size.
-- A "Find more" button opens the picker filtered to that type's MIME types.
+- Every file of that type on the phone as preview cards, plus files in granted folders. Sort menu: Recent, Name, Size. The list follows the phone's files while it is open.
+- Until the user allows All files access, a card at the top ("Show every file on this phone", with an ink **Allow access** button) opens Android's switch for it. The list then holds recents and files in granted folders, and a "Find more" button opens the picker filtered to that type's MIME types.
 
 **3. Folder**
 
@@ -166,7 +166,7 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 
 **4. Search**
 
-- A text field focused on open. Searches file names across recents, starred and granted folders as you type (debounce 250 ms). Results grouped by type, as rows.
+- A text field focused on open. Searches file names across recents, starred, granted folders and, with All files access, the whole phone as you type (debounce 250 ms). Without that access, the same card as in the type lists offers it under the results. Results grouped by type, as rows.
 
 **5. Settings**
 
@@ -186,7 +186,7 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 
 ## Opening files
 
-Every file reaches Caden as a `content://` URI, through "Open with", "Share", the picker or a granted folder. Never assume a real file path.
+Every file reaches Caden as a `content://` URI, through "Open with", "Share", the picker, a granted folder or, with All files access, the phone's own file index (`MediaStore`). Never assume a real file path.
 
 **"Open with" and "Share" support**
 
@@ -220,6 +220,7 @@ Some apps send files as `application/octet-stream`. Add a second VIEW filter for
 **Keeping access for Recents**
 
 - Picker results (`ACTION_OPEN_DOCUMENT`): call `takePersistableUriPermission` so Recents can reopen them later.
+- Files from the phone's index need no grant and no copy for as long as All files access is on.
 - URIs from other apps (VIEW/SEND) usually give only temporary access. Try to persist; if that fails, copy the file into `cacheDir/inbox/` with a stable name (hash of URI + size) and store the copy's URI in Recents. Cap the inbox at 1 GB and delete the oldest copies first. Skip copying files over 300 MB and tell the user they won't appear in Recents.
 - When a recent file can no longer be opened (deleted, permission gone), show "This file is no longer available" and offer to remove it from Recents.
 
@@ -363,6 +364,7 @@ A second table, `GrantedFolder` (`treeUri`, `displayName`, `addedAt`), stores fo
 
 - `FileRepository`: type detection, metadata, opening streams and descriptors, inbox copies, persisting permissions, checking if a URI still works.
 - `LibraryRepository`: recents, starred, progress, granted folders, folder listing with `DocumentFile`.
+- `PhoneFileRepository`: every supported file on the phone, from `MediaStore`, with All files access.
 - `SettingsRepository`: DataStore.
 
 **Rules**
@@ -458,7 +460,7 @@ Caden is done when it opens every supported file the user throws at it without c
 **Do not**
 
 - Add the `INTERNET` permission, analytics, crash reporters that send data, or ads.
-- Use `MANAGE_EXTERNAL_STORAGE` or read raw file paths.
+- Read raw file paths, or use All files access for anything but listing and reading the user's documents.
 - Load anything from a CDN at runtime. All JS and fonts ship inside the APK.
 - Change the colours, fonts or layout from the design system without asking.
 - Write all phases at once. Stop after each checkpoint.

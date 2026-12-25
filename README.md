@@ -21,6 +21,7 @@ Word, Excel and PowerPoint files look close to the originals, but not identical.
 
 ## Features
 
+- **Finds your files for you:** every PDF, Word and Excel file on the phone in one place, once you allow access to all files.
 - **Open from anywhere:** the *Open with* and *Share* menus, a file picker, or folders you choose.
 - **Picks up where you left off**, with recent and starred files on the home screen.
 - **PDF reading:** zoom, page thumbnails, jump to a page, a dark page mode, and two pages side by side.
@@ -34,7 +35,8 @@ Some PDF tools, such as search and opening password-protected files, need Androi
 ## Privacy
 
 - No internet permission, account, ads or analytics.
-- Caden only sees files you open and folders you choose.
+- Listing every file needs Android's *All files access*, which is off until you turn it on. Caden only uses it to list and read your files.
+- Without it, Caden only sees files you open and folders you choose.
 - *Check for updates* opens the releases page in your browser. Caden itself stays offline.
 
 ## Build it

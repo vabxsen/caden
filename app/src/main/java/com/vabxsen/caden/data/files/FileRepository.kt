@@ -63,7 +63,7 @@ class FileRepository @Inject constructor(
     suspend fun describe(uri: Uri, mimeHint: String?): FileResult<OpenedFile> = withContext(Dispatchers.IO) {
         when (uri.scheme) {
             ContentResolver.SCHEME_CONTENT -> Unit
-            // Raw paths need storage permissions Caden deliberately doesn't have.
+            // Caden reads files through content providers only, never raw paths.
             ContentResolver.SCHEME_FILE -> return@withContext FileResult.Failure(FileError.PermissionLost)
             else -> return@withContext FileResult.Failure(FileError.Unsupported)
         }
@@ -310,8 +310,12 @@ class FileRepository @Inject constructor(
         }
     }
 
-    /** True if Caden kept access to [uri] itself, or to a folder (granted in Browse) that [uri] was opened from. */
+    /**
+     * True if Caden kept access to [uri] itself, or to a folder (granted in Browse) that [uri] was opened from, or if
+     * it is one of the phone's files and the user lets Caden see them all ([StorageAccess]).
+     */
     suspend fun hasPersistedAccess(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (StorageAccess.isPhoneFile(uri) && StorageAccess.isGranted(context)) return@withContext true
         val tree = FolderUris.treeOf(uri)
         resolver.persistedUriPermissions.any { it.isReadPermission && (it.uri == uri || (tree != null && it.uri == tree)) }
     }

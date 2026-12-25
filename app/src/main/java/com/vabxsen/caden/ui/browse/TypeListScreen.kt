@@ -15,6 +15,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.FileKind
@@ -26,15 +28,18 @@ import com.vabxsen.caden.ui.components.ScreenHeader
 import com.vabxsen.caden.ui.components.markerColor
 import com.vabxsen.caden.ui.components.tileLabelRes
 import com.vabxsen.caden.ui.components.typeListEmptyRes
+import com.vabxsen.caden.ui.components.typeListNoneRes
 import com.vabxsen.caden.ui.library.FileActionsSheet
 import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.library.LibrarySort
+import com.vabxsen.caden.ui.library.PhoneAccessPrompt
 import com.vabxsen.caden.ui.library.libraryFileCards
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
 
 /**
- * Type list (PDFs / Word / Excel): every known file of that type as preview cards, a sort menu, and "Find more".
+ * Type list (PDFs / Word / Excel): every file of that type on the phone as preview cards, and a sort menu. Until the
+ * user allows Caden to see them all, a card offers that, and the list holds the files Caden knows, with "Find more".
  */
 @Composable
 fun TypeListScreen(
@@ -47,7 +52,9 @@ fun TypeListScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val kind = state.kind
     var selected by remember { mutableStateOf<LibraryFileUi?>(null) }
-    // Lazy: with granted folders a type list can run to thousands of files.
+    // Back from the system settings, or from an app that added or deleted files.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    // Lazy: a phone can hold thousands of files of one type.
     CadenGridScreen {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             ScreenHeader(
@@ -59,18 +66,26 @@ fun TypeListScreen(
                 },
             )
         }
+        if (!state.phoneAccess) {
+            item(key = "phone-access", span = { GridItemSpan(maxLineSpan) }, contentType = "prompt") {
+                PhoneAccessPrompt(onAnswered = viewModel::refresh, onMessage = onMessage)
+            }
+        }
         if (state.loaded && state.files.isEmpty()) {
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                EmptyLine(stringResource(kind.typeListEmptyRes))
+                EmptyLine(stringResource(if (state.phoneAccess) kind.typeListNoneRes else kind.typeListEmptyRes))
             }
         }
         libraryFileCards(files = state.files, onOpen = onOpen, onLongPress = { selected = it }, withSize = true)
-        item(key = "find-more", span = { GridItemSpan(maxLineSpan) }, contentType = "button") {
-            CadenButton(
-                text = stringResource(R.string.type_list_find_more),
-                icon = R.drawable.ic_search,
-                onClick = { onFindMore(kind) },
-            )
+        // With access there is nothing more to find on the phone; cloud files are under Open file on Home.
+        if (!state.phoneAccess) {
+            item(key = "find-more", span = { GridItemSpan(maxLineSpan) }, contentType = "button") {
+                CadenButton(
+                    text = stringResource(R.string.type_list_find_more),
+                    icon = R.drawable.ic_search,
+                    onClick = { onFindMore(kind) },
+                )
+            }
         }
     }
     selected?.let { file ->

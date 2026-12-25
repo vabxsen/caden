@@ -41,6 +41,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vabxsen.caden.R
 import com.vabxsen.caden.data.files.FileKind
@@ -51,13 +53,14 @@ import com.vabxsen.caden.ui.components.SectionLabel
 import com.vabxsen.caden.ui.library.FileActionsSheet
 import com.vabxsen.caden.ui.library.LibraryFileRow
 import com.vabxsen.caden.ui.library.LibraryFileUi
+import com.vabxsen.caden.ui.library.PhoneAccessPrompt
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
 
 /**
- * Search: the field is focused on open. File names in Recents, Starred and granted folders are searched as
- * you type, and results are grouped by type. Tap opens; long-press offers Star, Share and so on.
+ * Search: the field is focused on open. File names in Recents, Starred, granted folders and (once allowed) the whole
+ * phone are searched as you type, and results are grouped by type. Tap opens; long-press offers Star, Share and so on.
  */
 @Composable
 fun SearchScreen(
@@ -73,6 +76,8 @@ fun SearchScreen(
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     var selected by remember { mutableStateOf<LibraryFileUi?>(null) }
+    // Back from the system settings, or from an app that added or deleted files.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
 
     CadenListScreen(modifier = Modifier.imePadding()) {
         item(key = "field", contentType = "field") {
@@ -113,6 +118,12 @@ fun SearchScreen(
                     onLongPress = { selected = it },
                     modifier = Modifier.padding(bottom = CadenDimens.RowGap),
                 )
+            }
+        }
+        if (!state.phoneAccess) {
+            item(key = "phone-access", contentType = "prompt") {
+                Spacer(Modifier.height(CadenDimens.SectionGap))
+                PhoneAccessPrompt(onAnswered = viewModel::refresh, onMessage = onMessage)
             }
         }
     }

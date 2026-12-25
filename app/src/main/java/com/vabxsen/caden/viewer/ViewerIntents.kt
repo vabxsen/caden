@@ -37,7 +37,13 @@ object ViewerIntents {
             .setDataAndType(uri, mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         kind?.let { intent.putExtra(EXTRA_KIND, it.name) }
-        context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (_: SecurityException) {
+            // Caden lost access to the file (All files access turned off, say), so it has none to pass on. The
+            // viewer opens anyway: it says so, and offers to remove the file from Recents.
+            context.startActivity(intent.setFlags(0))
+        }
     }
 
     /**
