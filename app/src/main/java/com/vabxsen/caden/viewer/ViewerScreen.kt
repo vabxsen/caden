@@ -6,6 +6,7 @@ import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -219,6 +220,15 @@ private fun ViewerContentScreen(
 
     val file = state.file
     val content = state.content
+    // Android's "fully drawn" time for opening a file: its first page or its laid-out content is on screen.
+    ReportDrawnWhen {
+        when (content) {
+            ViewerContent.Loading -> false
+            is ViewerContent.Pdf -> content.loader.anyShown
+            is ViewerContent.Office -> content.ready
+            else -> true
+        }
+    }
     // PDF highlights, notes, forms and signatures.
     val markup = (content as? ViewerContent.Pdf)?.markup
     val markupUi = remember(markup) { PdfMarkupUiState() }

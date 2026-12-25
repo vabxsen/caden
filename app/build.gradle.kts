@@ -61,6 +61,13 @@ android {
                 "proguard-rules.pro",
             )
         }
+        // Release code (R8, not debuggable) signed with the debug key, for measuring speed on a device or emulator
+        // that has the debug build: it installs over it and keeps its data. Never published.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

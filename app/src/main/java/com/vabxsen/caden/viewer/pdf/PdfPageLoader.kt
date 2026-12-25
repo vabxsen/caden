@@ -72,6 +72,9 @@ class PdfPageLoader(val document: PdfDocumentRenderer) {
 
     val pageCount: Int get() = document.pageCount
 
+    /** A page has been drawn and is on show. Compose reads this. */
+    val anyShown: Boolean get() = shown.isNotEmpty()
+
     /**
      * Best bitmap for page [index] at [widthPx]: the on-screen one (possibly another size, scaled until
      * the sharper one is ready), else a prefetched one from the cache. Null means "show a placeholder".

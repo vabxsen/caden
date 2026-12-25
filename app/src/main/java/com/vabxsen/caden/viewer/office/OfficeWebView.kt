@@ -135,6 +135,33 @@ internal fun createOfficeWebView(
 }
 
 /**
+ * Starts Android System WebView while the viewer is still getting ready, for a file that will most likely need it.
+ * Loading WebView's code (about 150 ms on the main thread, once per process) and starting its page process
+ * (about 250 ms more, off the main thread) then overlap with reading the file's details and the first frame,
+ * instead of coming after them, and the viewer's own WebView is quick to make and load. The caller destroys the
+ * returned view once the viewer's own WebView has drawn the file; null if this phone has no usable WebView (the
+ * viewer finds that out itself, and says so).
+ */
+internal fun startWebViewEarly(context: Context): WebView? {
+    val oldPolicy = StrictMode.allowThreadDiskWrites()
+    return try {
+        WebView(context).apply {
+            // A blank page is enough to start the page process. Nothing else ever loads in this view, and it
+            // has no script, files or network.
+            settings.blockNetworkLoads = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            loadUrl("about:blank")
+        }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "WebView unavailable", e)
+        null
+    } finally {
+        StrictMode.setThreadPolicy(oldPolicy)
+    }
+}
+
+/**
  * Runs [command] in the page (or, for Word search, through the WebView's find-in-page; for printing, through
  * Android's print service, on [colors]' paper). Problems come back through [onEvent].
  */

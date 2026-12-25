@@ -81,8 +81,8 @@
     insetListeners.forEach(function (listener) { listener(insets); });
   }
 
-  /** Fetches the open file as bytes. HTTP errors from Caden's handler mean "gone" or "no permission". */
-  async function fetchDocument() {
+  /** Reads the open file as bytes. HTTP errors from Caden's handler mean "gone" or "no permission". */
+  async function readDocument() {
     let response;
     try {
       response = await fetch('/doc/current', { cache: 'no-store' });
@@ -97,6 +97,16 @@
       // The read failed part way, or the file doesn't fit in memory.
       throw new CadenError('toolarge');
     }
+  }
+
+  // Every page needs the file, so it is read from the start, while the page's own scripts (some over 1 MB) load.
+  // A failure is reported where the page asks for the bytes, not here.
+  const documentBytes = readDocument();
+  documentBytes.catch(function () {});
+
+  /** The open file as bytes (read once, as the page started). */
+  function fetchDocument() {
+    return documentBytes;
   }
 
   function startsWith(bytes, prefix) {

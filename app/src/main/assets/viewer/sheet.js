@@ -2,7 +2,7 @@
  * Spreadsheet viewer (.xlsx and .csv): reads the file with SheetJS and shows one sheet at a time as a
  * light "paper" table with sticky column letters and row numbers.
  *
- * Big sheets stay light: rows are rendered in chunks (the first ~2,000 rows, then more near the end),
+ * Big sheets stay light: rows are rendered in chunks (two at first, then more near the end),
  * and at most MAX_CHUNKS chunks are in the page at once. Chunks scrolled far above are swapped for a
  * spacer of the same height, and rendered again on the way back up.
  */
@@ -18,8 +18,8 @@
   const STYLE_LIMIT = 15 * 1024 * 1024;
   /** Columns past this are not shown. */
   const MAX_COLS = 1024;
-  /** Cells per chunk; rows per chunk follow from the column count (1,000 rows for a 20-column sheet). */
-  const CELLS_PER_CHUNK = 20000;
+  /** Cells per chunk; rows per chunk follow from the column count (250 rows for a 20-column sheet). */
+  const CELLS_PER_CHUNK = 5000;
   const MIN_CHUNK_ROWS = 20;
   const MAX_CHUNK_ROWS = 1000;
   const INITIAL_CHUNKS = 2;
@@ -46,14 +46,20 @@
 
   // Everything the code below uses is declared before the first await, so it is ready when the file arrives.
   let sheets = [];
+  /** The open file, kept until every sheet's cells have been read (see loadSheet). */
+  let fileBytes = null;
+  let first = 0;
   let active = -1;
   let view = null;
   let frame = 0;
   const search = { matches: [], index: -1, capped: false, sets: [] };
 
   try {
-    const bytes = await C.fetchDocument();
-    sheets = visibleSheets(read(bytes));
+    fileBytes = await C.fetchDocument();
+    sheets = visibleSheets(read(fileBytes));
+    first = Math.min(Math.max(0, config.sheet | 0), sheets.length - 1);
+    // The sheet on show is read now, so a file whose cells can't be read still fails here.
+    if (sheets.length) loadSheet(sheets[first]);
   } catch (e) {
     C.fail(e, 'corrupt');
     return;
@@ -62,13 +68,13 @@
     C.fail(new C.Error('corrupt'));
     return;
   }
-  const first = Math.min(Math.max(0, config.sheet | 0), sheets.length - 1);
   show(first);
   C.post({ type: 'loaded', sheets: sheets.map(function (s) { return s.name; }), active: first });
 
   window.addEventListener('scroll', onScroll, { passive: true });
   if (window.visualViewport) window.visualViewport.addEventListener('scroll', onScroll);
   window.addEventListener('resize', onScroll);
+  prepareOtherSheets();
 
   /** Kotlin calls these (sheet tabs and search). */
   window.Caden.showSheet = function (index) {
@@ -93,6 +99,12 @@
     if (C.isCfb(bytes) && C.hasEncryptedPackage(bytes)) throw new C.Error('password');
     // Many ".xls" downloads are really web pages or tab-separated text, which SheetJS also reads.
     if (!C.isZip(bytes) && !C.isCfb(bytes) && config.format !== 'xls') throw new C.Error('corrupt');
+    // Only the list of sheets here. Formats SheetJS reads in one go (old .xls, .ods, web pages) come back whole.
+    return parse(bytes, []);
+  }
+
+  /** SheetJS's read of [sheetNames] only, with its errors turned into the reasons Kotlin knows. */
+  function parse(bytes, sheetNames) {
     try {
       return XLSX.read(bytes, {
         type: 'array',
@@ -102,10 +114,50 @@
         cellFormula: false,
         cellHTML: false,
         bookVBA: false,
+        sheets: sheetNames,
       });
     } catch (e) {
       const message = String((e && e.message) || e);
       throw new C.Error(/password/i.test(message) ? 'password' : 'corrupt');
+    }
+  }
+
+  /**
+   * Sheet [sheet]'s cells. A sheet's cells are read the first time it is shown, printed or searched, so a big
+   * sheet behind another tab doesn't hold up opening the file (a 4,000-row sheet took 10 times as long as the
+   * 47-row one on show). Throws if they can't be read.
+   */
+  function loadSheet(sheet) {
+    if (!sheet.ws) sheet.ws = parse(fileBytes, [sheet.name]).Sheets[sheet.name] || {};
+    // Every sheet read (a CSV, or a workbook SheetJS read whole, at once): the file itself is no longer needed.
+    if (fileBytes && sheets.every(function (s) { return s.ws; })) fileBytes = null;
+    return sheet.ws;
+  }
+
+  /**
+   * Reads and lays out the other sheets one at a time once the page is idle, so their tabs open at once, as they
+   * did when every sheet was read before the first was shown. Scrolling isn't held up meanwhile: the page has no
+   * touch handlers and its scroll listener is passive, so WebView scrolls without waiting for the script. A tab
+   * tapped before its turn reads its sheet right then.
+   */
+  function prepareOtherSheets() {
+    const next = sheets.find(function (s) { return !s.model; });
+    if (!next) return;
+    const whenIdle = window.requestIdleCallback || function (task) { return setTimeout(task, 200); };
+    whenIdle(function () {
+      model(next);
+      prepareOtherSheets();
+    }, { timeout: 500 });
+  }
+
+  /** As loadSheet, for a sheet after the first: one that can't be read shows as empty, not as a broken file. */
+  function sheetCells(sheet) {
+    try {
+      return loadSheet(sheet);
+    } catch (e) {
+      console.error(e && e.stack ? e.stack : String(e));
+      sheet.ws = {};
+      return sheet.ws;
     }
   }
 
@@ -137,7 +189,8 @@
   function visibleSheets(workbook) {
     const info = (workbook.Workbook && workbook.Workbook.Sheets) || [];
     const all = workbook.SheetNames.map(function (name, i) {
-      return { name: name, ws: workbook.Sheets[name] || {}, hidden: !!(info[i] && info[i].Hidden), model: null, place: null };
+      // ws is null for a sheet whose cells haven't been read yet (see loadSheet).
+      return { name: name, ws: workbook.Sheets[name] || null, hidden: !!(info[i] && info[i].Hidden), model: null, place: null };
     });
     const shown = all.filter(function (s) { return !s.hidden; });
     return shown.length ? shown : all;
@@ -175,7 +228,7 @@
    */
   function model(sheet) {
     if (sheet.model) return sheet.model;
-    const ws = sheet.ws;
+    const ws = sheetCells(sheet);
     const data = ws['!data'] || [];
     const rowInfo = ws['!rows'] || [];
     const colInfo = ws['!cols'] || [];

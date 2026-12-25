@@ -1,6 +1,7 @@
 package com.vabxsen.caden.ui.home
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -133,6 +134,8 @@ private fun RecentTab(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Android's "fully drawn" time for a cold start: the recent files are on screen.
+    ReportDrawnWhen { state.loaded }
     var selected by remember { mutableStateOf<LibraryFileUi?>(null) }
     LibraryTabGrid(state = gridState) {
         item(key = "tiles", span = { GridItemSpan(maxLineSpan) }, contentType = "tiles") {

@@ -52,6 +52,11 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Version 1.0.1** (versionCode 2, Dec 20, 2026): the new UI. The code went to 2 so it installs over 1.0.0.
 - **Check for updates** in Settings › About (Dec 20, 2026): opens the latest GitHub release in the browser (see
   "Check for updates" below).
+- **Speed work (Dec 20 to 25, 2026)**, not in a release yet (1.0.1 is without it):
+  - Word, Excel, CSV, PowerPoint and EPUB files open faster: WebView starts early, the file is read while the
+    scripts load, and only the sheet on show is read.
+  - Caden's own startup profile was added.
+  - `testDebugUnitTest` (168 tests, new: the WebView guess), `assembleDebug` and `lint` pass. See "Speed" below.
 - **New UI, direction C · Gallery (Dec 19, 2026)**, chosen by the user from three directions on a design canvas, in
   three steps (see "UI direction C · Gallery" below). **Step 1 (theme, tokens and the Home shell): built**, not
   committed. `assembleDebug`, `lint` (0 errors; warnings are the dependency versions only) and 145 unit tests pass
@@ -230,9 +235,9 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   The viewport has `minimum-scale=1`: without it the WebView widened the layout to fit the unscaled pages
   before they were fitted, so the fit used the wrong width.
 - **Sheets** sit between the top bar and the sheet tabs (tabs only with 2+ visible sheets; hidden sheets,
-  rows and columns are left out, like Excel). Rows are drawn in chunks of about 20,000 cells; at most 6 chunks
-  are in the page, and chunks far above are swapped for a spacer of the same height. Column letters and row
-  numbers stay put while scrolling. Fill colours and column widths are read for files up to 15 MB; bigger
+  rows and columns are left out, like Excel). Rows are drawn in chunks of about 5,000 cells (20,000 until
+  the Dec 2026 speed work); at most 6 chunks are in the page, and chunks far above are swapped for a spacer of
+  the same height. Column letters and row numbers stay put while scrolling. Fill colours and column widths are read for files up to 15 MB; bigger
   files skip styles to save memory. Text runs on over up to 8 empty cells to its right, as in Excel. Each tab
   remembers its scroll spot while the file is open.
 - **CSV** is decoded in the page: UTF-8 (strict), UTF-16 with a byte-order mark, else Windows-1252 (Excel's
@@ -629,6 +634,104 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - **Each version has to be published as a GitHub release** with its signed `app-release.apk` attached; until
   the first one, GitHub shows an empty releases list. Every release needs a higher `versionCode`.
 - If no app can open the page, a snackbar says so (the link message the PDF viewer already uses).
+
+## Speed (Dec 2026)
+- **Measured on a release-like build.** A `benchmark` build type (`initWith(release)`: R8, not debuggable) is signed
+  with the debug key, so it installs over the debug build and keeps its data. It is never published.
+  - `src/benchmark/AndroidManifest.xml` makes it `profileable` from the shell, for Perfetto and simpleperf.
+  - Build it with `assembleBenchmark`.
+- **"Fully drawn" is reported** with `ReportDrawnWhen` (androidx.activity, already in the app):
+  - Home: when its recent files are loaded.
+  - The viewer: when the first PDF page is drawn, the web page has laid the file out, or the text is shown.
+  - `adb logcat` shows "Fully drawn ... +N ms" after "Displayed" (the first frame).
+- **Method:** cold starts with `am start -W` after `force-stop`. After each install, the app was compiled once with
+  `cmd package compile -f -m speed-profile` (the state a phone reaches about a day after install).
+  - The old build was 1.0.1 plus the timing hooks only. The builds ran in the order old, new, new, old, three
+    opens per file each time, on the Android 17 emulator.
+  - Fully drawn, in ms (the mean of each build's two medians):
+
+    | Opened | 1.0.1 | Now | Change |
+    |---|---|---|---|
+    | Home | 2,529 | 2,225 | −12% |
+    | PDF, 200 pages | 3,480 | 3,702 | +6% (noise: the PDF path only gained the profile) |
+    | `form-test.pdf` | 3,656 | 3,288 | −10% |
+    | Word | 4,109 | 3,846 | −6% |
+    | Excel, 4 sheets | 4,439 | 3,670 | −17% |
+    | CSV | 4,212 | 3,780 | −10% |
+    | PowerPoint | 4,807 | 4,217 | −12% |
+    | EPUB | 4,718 | 4,174 | −12% |
+    | Text | 2,403 | 2,434 | none |
+
+  - The table was made before the last two spreadsheet changes (reading the other sheets when idle, and smaller
+    chunks). Excel and CSV were timed again with the final build on Dec 25, alternating with 1.0.1:
+    - Excel: 2,044 against 1,596 ms (−22%).
+    - CSV: about even. The median of 12 opens each was 2,219 against 2,103 ms, within the noise.
+  - **The emulator's speed drifted a lot**, so only runs that alternate builds compare fairly. The table above came
+    from a slow spell: the same build's Home start had gone from about 0.4 s to over 2 s.
+  - Earlier, on a fast spell (not alternated, so only a rough guide), 1.0.1 against the new build was:
+    - Home: 494 against 397 ms.
+    - Excel: 1,585 against 993 ms.
+    - Word: 1,194 against 908 ms.
+    - CSV: 1,293 against 965 ms.
+    - PowerPoint: 1,463 against 1,097 ms.
+    - EPUB: 1,255 against 1,071 ms.
+
+- **WebView starts with the viewer.**
+  - *Before:* WebView was only made once the file's details were read and the screen composed, 300 to 460 ms in.
+    It then took about 150 ms on the main thread to load its code, and another 150 to 390 ms to start its page
+    process, before any script ran.
+  - *Now:* when the file will most likely need WebView, `ViewerActivity` makes a throwaway WebView in `onCreate`
+    that loads `about:blank` (no script, network or file access). "Most likely" means the kind Caden gave a
+    library file (an intent extra from Home) or, failing that, the sending app's MIME type.
+  - The viewer's own WebView then takes about 10 ms to make. The early one is destroyed once the file is drawn,
+    or at once if the file turns out not to need WebView.
+  - *Costs:* those files' first frame (the top bar, before the content) comes later, because WebView's code loads
+    on the main thread first: 15 to 60 ms later on a fast spell of the emulator, about 0.3 s on a busy one. The
+    content itself still comes sooner. A wrong guess (say, a PDF sent with a Word type) costs that
+    once. Files picked with "Any file" carry no type, so they don't get the early start.
+- **The file is read while the page's scripts load.**
+  - `common.js` starts `fetch('/doc/current')` as soon as it runs, before the 1 to 1.4 MB SheetJS or pptx
+    renderer is parsed. `C.fetchDocument()` returns that same promise.
+  - A failure is still reported where the page asks for the bytes.
+- **Spreadsheets read only the sheet on show.**
+  - SheetJS first reads the list of sheets (`sheets: []`), then only the sheet being opened. Other sheets are read
+    the first time they are shown, printed or searched.
+  - `sales-2026.xlsx`, with a 47-row sheet in front of a 4,000-row one, went from 270 ms of SheetJS work to
+    about 40 ms (timed on the PC with the same file).
+  - Old .xls, .ods and web pages come back whole from SheetJS, as before.
+  - Once the first sheet is on screen, the others are read and laid out one at a time when the page is idle
+    (`requestIdleCallback`, at most 0.5 s apart). Switching to them then needs no reading, as
+    before. Scrolling isn't held up meanwhile: the page has no touch handlers and a passive scroll listener, so
+    WebView scrolls without waiting for the script. A tab tapped before its turn reads its sheet right then.
+  - A later sheet that can't be read now shows as empty, instead of failing the whole file.
+- **Sheets are drawn in chunks of 5,000 cells, down from 20,000.**
+  - Showing a sheet builds two chunks first. For a 30-column sheet that was 1,332 rows (40,000 cells), and
+    WebView took 4.9 s to lay out and paint them on the slow emulator. Now it builds 332 rows (10,000 cells)
+    in 1.2 s. With release-like builds, from tap to sheet took 3.2 to 5.9 s in 1.0.1 and 1.4 to 1.9 s now.
+  - Very fast scrolling can show a blank page for a moment on the emulator. 1.0.1 does it as often (5 of 11
+    screenshots against 4 of 12).
+  - Scrolling still adds chunks to keep about two screens ready, now in smaller, cheaper steps. At most six
+    chunks are in the page, now 30,000 cells instead of 120,000.
+  - Sheets of 5 columns or fewer are unchanged: they hit the 1,000-row cap per chunk either way.
+- **Caden's own startup profile.**
+  - `app/src/main/baseline-prof.txt` lists all of Caden's classes and methods, with two wildcard rules. AGP expands
+    it, keeps it through R8, and merges it with the libraries' own profiles into `assets/dexopt/baseline.prof`
+    (+0.4 KB).
+  - It was written by hand, not recorded with the Macrobenchmark plugin, which would add a test module and
+    dependencies.
+  - ProfileInstaller (already in the app through Compose) puts it in place on the first launch. The phone compiles
+    it during idle maintenance, so a sideloaded APK gets the speed from about the next day. Until then, ART runs
+    the code as before.
+  - On the emulator, Home's cold start went from 563 to 548 ms with it. Scrolling there is limited by the
+    emulator's GPU, so its effect on the first scroll couldn't be measured.
+- **Looked at and left:**
+  - *Measuring PDF pages:* opening a PDF measures every page (`openPage` on each) so the list knows every page's
+    height. That costs about 0.2 ms a page on the emulator: 35 ms for 200 pages, 100 ms for 500. Measuring lazily
+    would save that on very long PDFs, but pages would move as their sizes arrive.
+  - *What remains of a web-format open:* Android starting the process (about 0.5 s on the emulator, the same for
+    every file) and the libraries drawing the file (0.1 to 0.2 s).
+  - *Other SheetJS options:* reading without styles or without dates saved under 10% each, and would change what
+    is shown.
 
 ## Known limitations (to fill in as phases land)
 - **Scrolling was checked on an emulator** (Android 17), from page 1 to 200 with no blank pages and no

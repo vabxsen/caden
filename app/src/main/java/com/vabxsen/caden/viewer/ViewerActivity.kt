@@ -1,18 +1,24 @@
 package com.vabxsen.caden.viewer
 
 import android.os.Bundle
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.vabxsen.caden.data.defaults.DefaultViewerRepository
 import com.vabxsen.caden.data.settings.SettingsRepository
 import com.vabxsen.caden.ui.theme.CadenScreenTheme
 import com.vabxsen.caden.ui.theme.applyCadenSystemBars
 import com.vabxsen.caden.ui.theme.holdFirstFrameUntil
 import com.vabxsen.caden.ui.theme.isNightModeActive
+import com.vabxsen.caden.viewer.office.startWebViewEarly
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -21,6 +27,8 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class ViewerActivity : ComponentActivity() {
+    /** WebView started early for the file (see [warmUpWebView]), until the viewer's own one has drawn it. */
+    private var earlyWebView: WebView? = null
 
     private val viewModel: ViewerViewModel by viewModels()
 
@@ -45,6 +53,7 @@ class ViewerActivity : ComponentActivity() {
             return
         }
         viewModel.open(ViewerIntents.target(intent))
+        if (ViewerIntents.likelyWebView(intent)) warmUpWebView()
         setContent {
             val theme by settings.theme.collectAsStateWithLifecycle(initialValue = null)
             CadenScreenTheme(theme, onThemeShown = { themeShown = true }) {
@@ -52,6 +61,31 @@ class ViewerActivity : ComponentActivity() {
             }
         }
         holdFirstFrameUntil { themeShown }
+    }
+
+    /**
+     * Word, Excel, CSV, PowerPoint or EPUB: WebView starts now, while the file is read and the first frame waits for
+     * the theme (see [startWebViewEarly]). The early view is kept until the viewer's own WebView has drawn the file,
+     * so the page process it started stays up, or goes at once if the file turns out not to need one.
+     */
+    private fun warmUpWebView() {
+        earlyWebView = startWebViewEarly(this) ?: return
+        lifecycleScope.launch {
+            viewModel.uiState.map { it.content }.first { content ->
+                content !is ViewerContent.Loading && !(content is ViewerContent.Office && !content.ready)
+            }
+            releaseEarlyWebView()
+        }
+    }
+
+    private fun releaseEarlyWebView() {
+        earlyWebView?.destroy()
+        earlyWebView = null
+    }
+
+    override fun onDestroy() {
+        releaseEarlyWebView()
+        super.onDestroy()
     }
 
     override fun onStop() {

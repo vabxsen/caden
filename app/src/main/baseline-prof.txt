@@ -1,0 +1,5 @@
+# Caden's own code, compiled ahead of time on install rather than interpreted on first use, so the first start,
+# the first scroll and the first file open are as quick as later ones (see "Speed" in NOTES.md). The libraries
+# (Compose, Room, Hilt...) ship their own profiles, which are merged with this one.
+HSPLcom/vabxsen/caden/**->**(**)**
+Lcom/vabxsen/caden/**;

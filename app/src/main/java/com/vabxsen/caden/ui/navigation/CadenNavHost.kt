@@ -67,7 +67,7 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
     val pickerMissingMessage = stringResource(R.string.picker_missing)
     val showMessage: (String) -> Unit = { message -> snackbarHostState.showReplacing(scope, message) }
     // Library files open in the viewer, which also moves them to the top of Recents.
-    val openLibraryFile: (LibraryFileUi) -> Unit = { file -> ViewerIntents.open(context, file.uri.toUri()) }
+    val openLibraryFile: (LibraryFileUi) -> Unit = { file -> ViewerIntents.open(context, file.uri.toUri(), kind = file.kind) }
     // A picked file opens in the viewer, which keeps access to it for Recents.
     val picker = rememberDocumentPicker(
         onPicked = { uri -> ViewerIntents.open(context, uri) },

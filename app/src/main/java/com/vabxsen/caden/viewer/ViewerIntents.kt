@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
+import com.vabxsen.caden.data.files.FileKind
 
 /** The file a viewer intent asks for, and the MIME type the sender put on it. */
 data class ViewerTarget(val uri: Uri?, val mimeHint: String?)
@@ -26,14 +27,38 @@ object ViewerIntents {
         return ViewerTarget(uri, intent.type)
     }
 
-    /** Opens [uri] in Caden's viewer, passing on Caden's read access. */
-    fun open(context: Context, uri: Uri, mimeType: String? = null) {
+    /**
+     * Opens [uri] in Caden's viewer, passing on Caden's read access. [kind] is what Caden already knows the file
+     * is (library files), so the viewer can get ready for it early; the file's own bytes still decide.
+     */
+    fun open(context: Context, uri: Uri, mimeType: String? = null, kind: FileKind? = null) {
         val intent = Intent(context, ViewerActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .setDataAndType(uri, mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        kind?.let { intent.putExtra(EXTRA_KIND, it.name) }
         context.startActivity(intent)
     }
+
+    /**
+     * The file will most likely open in the web view (Word, Excel, CSV, PowerPoint, EPUB), going by the kind Caden
+     * gave it or the type the sending app put on the intent. Only a hint for getting ready early.
+     */
+    fun likelyWebView(intent: Intent): Boolean = likelyWebView(intent.getStringExtra(EXTRA_KIND), intent.type)
+
+    /** As above, from the kind Caden gave the file (a [FileKind] name) and the type the sending app put on it. */
+    internal fun likelyWebView(kindName: String?, mimeType: String?): Boolean {
+        val type = mimeType?.substringBefore(';')?.trim()?.lowercase()
+        val kind = kindName?.let(FileKind::fromNameOrNull)
+            ?: type?.let { FileKind.entries.firstOrNull { candidate -> type in candidate.mimeTypes } }
+        return kind in WEB_VIEW_KINDS
+    }
+
+    private const val EXTRA_KIND = "com.vabxsen.caden.extra.KIND"
+
+    /** The kinds the viewer shows in its WebView (see `ViewerViewModel.contentFor`). */
+    private val WEB_VIEW_KINDS =
+        setOf(FileKind.DOCX, FileKind.XLSX, FileKind.XLS, FileKind.CSV, FileKind.PPTX, FileKind.EPUB)
 
     /** "Open with another app": a chooser that leaves Caden out. Returns false if nothing could start. */
     fun openWithAnotherApp(context: Context, uri: Uri, mimeType: String): Boolean {
