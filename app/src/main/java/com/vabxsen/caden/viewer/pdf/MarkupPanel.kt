@@ -4,11 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
@@ -20,11 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -38,6 +44,7 @@ import com.vabxsen.caden.viewer.PanelTileSpec
 import com.vabxsen.caden.viewer.PanelTiles
 import com.vabxsen.caden.viewer.TileRole
 import com.vabxsen.caden.viewer.ViewerPanel
+import com.vabxsen.caden.viewer.rememberShortWindow
 
 /** The Mark up panel's tools that stay chosen. Sign is an action: it places a signature and is done. */
 enum class MarkupTool {
@@ -56,6 +63,9 @@ enum class MarkupTool {
  * selections: the tools this PDF can use (Highlight and Note need text to select, Sign needs a device that can
  * write signatures, Fill form needs a form), a line on what to do next, the colour for new highlights and notes,
  * then Undo and Done. Signing hides it while the signature is placed.
+ *
+ * In a short window (a phone on its side) it is compact instead, one row or two, or it would cover the page: the
+ * title, the page number and the hint beside the colours are left out.
  */
 @Composable
 internal fun MarkupPanel(
@@ -75,6 +85,64 @@ internal fun MarkupPanel(
             ui.tool = if (controller.canFillForms) MarkupTool.FILL else null
         }
     }
+    val tool = ui.tool
+    val tiles = listOfNotNull(
+        PanelTileSpec(
+            icon = R.drawable.ic_highlighter,
+            label = stringResource(R.string.markup_highlight),
+            onClick = { ui.tool = MarkupTool.HIGHLIGHT },
+            on = tool == MarkupTool.HIGHLIGHT,
+            role = TileRole.CHOICE,
+        ).takeIf { canMark },
+        PanelTileSpec(
+            icon = R.drawable.ic_sticky_note,
+            label = stringResource(R.string.mark_note),
+            onClick = { ui.tool = MarkupTool.NOTE },
+            on = tool == MarkupTool.NOTE,
+            role = TileRole.CHOICE,
+        ).takeIf { canMark },
+        PanelTileSpec(
+            icon = R.drawable.ic_pen_line,
+            label = stringResource(R.string.sign_menu),
+            onClick = { ui.sign(controller, state.savedSignature, currentPage) },
+        ).takeIf { controller.canWriteMarkup },
+        PanelTileSpec(
+            icon = R.drawable.ic_square_check,
+            label = stringResource(R.string.markup_fill),
+            onClick = { ui.tool = MarkupTool.FILL },
+            on = tool == MarkupTool.FILL,
+            role = TileRole.CHOICE,
+        ).takeIf { controller.canFillForms },
+    )
+    val hint = when (tool) {
+        MarkupTool.HIGHLIGHT -> R.string.markup_hint_highlight
+        MarkupTool.NOTE -> R.string.markup_hint_note
+        MarkupTool.FILL -> R.string.markup_hint_fill
+        // No tool chosen: Sign is the only one, or (a scan on a device that can't sign) none is.
+        null -> R.string.markup_hint_sign.takeIf { controller.canWriteMarkup }
+    }
+    if (rememberShortWindow()) {
+        val title = stringResource(R.string.markup_title)
+        ViewerPanel(
+            modifier = modifier.semantics { paneTitle = title },
+            onContentHeight = onContentHeight,
+            verticalPadding = CadenDimens.PanelCompactPadding,
+        ) {
+            CompactMarkup(
+                tiles = tiles,
+                // In place of the colours, for a tool that has none or a PDF without text to mark.
+                hint = when {
+                    tool == MarkupTool.FILL -> stringResource(R.string.markup_hint_fill)
+                    !canMark -> stringResource(R.string.markup_no_text)
+                    else -> null
+                },
+                ui = ui,
+                canUndo = state.canUndo,
+                onUndo = controller::undo,
+            )
+        }
+        return
+    }
     ViewerPanel(modifier = modifier, onContentHeight = onContentHeight) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -92,44 +160,7 @@ internal fun MarkupPanel(
                 maxLines = 1,
             )
         }
-        val tool = ui.tool
-        PanelTiles(
-            listOfNotNull(
-                PanelTileSpec(
-                    icon = R.drawable.ic_highlighter,
-                    label = stringResource(R.string.markup_highlight),
-                    onClick = { ui.tool = MarkupTool.HIGHLIGHT },
-                    on = tool == MarkupTool.HIGHLIGHT,
-                    role = TileRole.CHOICE,
-                ).takeIf { canMark },
-                PanelTileSpec(
-                    icon = R.drawable.ic_sticky_note,
-                    label = stringResource(R.string.mark_note),
-                    onClick = { ui.tool = MarkupTool.NOTE },
-                    on = tool == MarkupTool.NOTE,
-                    role = TileRole.CHOICE,
-                ).takeIf { canMark },
-                PanelTileSpec(
-                    icon = R.drawable.ic_pen_line,
-                    label = stringResource(R.string.sign_menu),
-                    onClick = { ui.sign(controller, state.savedSignature, currentPage) },
-                ).takeIf { controller.canWriteMarkup },
-                PanelTileSpec(
-                    icon = R.drawable.ic_square_check,
-                    label = stringResource(R.string.markup_fill),
-                    onClick = { ui.tool = MarkupTool.FILL },
-                    on = tool == MarkupTool.FILL,
-                    role = TileRole.CHOICE,
-                ).takeIf { controller.canFillForms },
-            ),
-        )
-        val hint = when (tool) {
-            MarkupTool.HIGHLIGHT -> R.string.markup_hint_highlight
-            MarkupTool.NOTE -> R.string.markup_hint_note
-            MarkupTool.FILL -> R.string.markup_hint_fill
-            // No tool chosen: Sign is the only one, or (a scan on a device that can't sign) none is.
-            null -> R.string.markup_hint_sign.takeIf { controller.canWriteMarkup }
-        }
+        PanelTiles(tiles)
         if (hint != null) {
             Text(text = stringResource(hint), style = CadenTheme.type.metadata, color = colors.textSecondary)
         }
@@ -153,6 +184,71 @@ internal fun MarkupPanel(
     }
 }
 
+/**
+ * The compact panel: the tools, then the colours (or [hint] in their place), Undo and Done, all in one row where
+ * there is room, else the tools on a row of their own.
+ */
+@Composable
+private fun CompactMarkup(
+    tiles: List<PanelTileSpec>,
+    hint: String?,
+    ui: PdfMarkupUiState,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
+) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val choice: @Composable RowScope.(Modifier) -> Unit = { room ->
+        if (hint == null) {
+            ColourSwatches(chosen = ui.color, onChoose = { ui.color = it })
+        } else {
+            Text(
+                text = hint,
+                style = CadenTheme.type.metadata,
+                color = CadenTheme.colors.textSecondary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = room,
+            )
+        }
+    }
+    val done: @Composable () -> Unit = {
+        UndoButton(enabled = canUndo, onClick = onUndo)
+        PanelButton(
+            text = stringResource(R.string.markup_done),
+            onClick = { ui.panelOpen = false },
+            modifier = Modifier.widthIn(min = CadenDimens.PanelCompactDoneWidth),
+        )
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val swatches = CadenDimens.MinTouchTarget * MarkColor.entries.size + CadenDimens.PanelSwatchGap * (MarkColor.entries.size - 1)
+        val others = swatches + CadenDimens.PanelButtonHeight + CadenDimens.PanelCompactDoneWidth * fontScale + CadenDimens.PanelGap * 3
+        val tools = (CadenDimens.PanelCompactTileWidth * fontScale + CadenDimens.PanelTileGap) * tiles.size
+        if (maxWidth >= tools + others) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(CadenDimens.PanelGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PanelTiles(tiles, Modifier.weight(1f))
+                choice(Modifier.width(swatches))
+                done()
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(CadenDimens.PanelCompactPadding)) {
+                PanelTiles(tiles)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(CadenDimens.PanelTileGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    choice(Modifier.weight(1f))
+                    if (hint == null) Spacer(Modifier.weight(1f))
+                    done()
+                }
+            }
+        }
+    }
+}
+
 /** "Colour", then the four highlight colours as a choice of one. */
 @Composable
 private fun ColourRow(chosen: MarkColor, onChoose: (MarkColor) -> Unit) {
@@ -166,13 +262,18 @@ private fun ColourRow(chosen: MarkColor, onChoose: (MarkColor) -> Unit) {
             modifier = Modifier.weight(1f, fill = false),
         )
         Spacer(Modifier.width(CadenDimens.LabelGap))
-        Row(
-            modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(CadenDimens.PanelSwatchGap),
-        ) {
-            MarkColor.entries.forEach { color ->
-                PanelSwatch(color = color, chosen = color == chosen, onClick = { onChoose(color) })
-            }
+        ColourSwatches(chosen, onChoose)
+    }
+}
+
+@Composable
+private fun ColourSwatches(chosen: MarkColor, onChoose: (MarkColor) -> Unit) {
+    Row(
+        modifier = Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(CadenDimens.PanelSwatchGap),
+    ) {
+        MarkColor.entries.forEach { color ->
+            PanelSwatch(color = color, chosen = color == chosen, onClick = { onChoose(color) })
         }
     }
 }

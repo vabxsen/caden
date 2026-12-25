@@ -145,7 +145,26 @@ data class ViewerSearch(
     val textMatches: TextMatches? = null,
     val pdfMatches: PdfMatches? = null,
     val searching: Boolean = false,
-)
+) {
+    /** The match after [current] ([forward]) or before it, wrapping around at either end; needs a [total] over 0. */
+    fun neighbour(forward: Boolean): Int = when {
+        forward -> (current + 1) % total
+        current <= 0 -> total - 1
+        else -> current - 1
+    }
+
+    /**
+     * The search with the PDF matches [found] so far. [suggested] becomes the current match unless there is one
+     * already: the reader may have moved on with Next while later pages were still being searched.
+     */
+    internal fun withPdfMatches(found: List<PdfMatch>, suggested: Int, capped: Boolean, searching: Boolean) = copy(
+        current = if (found.isNotEmpty() && current >= 0) current else suggested,
+        total = found.size,
+        capped = capped,
+        pdfMatches = if (found.isEmpty()) null else PdfMatches(found),
+        searching = searching,
+    )
+}
 
 /** One-off messages for the viewer's snackbar. */
 enum class ViewerNotice {
@@ -582,15 +601,11 @@ class ViewerViewModel @Inject constructor(
         val search = state.search
         if (search.total == 0) return
         when (state.content) {
-            is ViewerContent.Text -> _uiState.update {
-                val step = if (forward) 1 else -1
-                it.copy(search = search.copy(current = (search.current + step + search.total) % search.total))
-            }
+            is ViewerContent.Text -> _uiState.update { it.copy(search = search.copy(current = search.neighbour(forward))) }
             is ViewerContent.Office -> _officeCommands.trySend(OfficeCommand.Step(forward))
             is ViewerContent.Pdf -> {
                 val matches = search.pdfMatches ?: return
-                val step = if (forward) 1 else -1
-                val next = (search.current + step + matches.matches.size) % matches.matches.size
+                val next = search.neighbour(forward)
                 _uiState.update { it.copy(search = it.search.copy(current = next)) }
                 _pdfJumps.trySend(PdfJump.ToMatch(matches.matches[next]))
             }
@@ -635,25 +650,18 @@ class ViewerViewModel @Inject constructor(
      * Cancelled by the next query.
      */
     private suspend fun searchPdf(document: PdfDocumentRenderer, query: String) {
-        fun publish(found: List<PdfMatch>, current: Int, capped: Boolean, searching: Boolean) = _uiState.update {
+        fun publish(found: List<PdfMatch>, suggested: Int, capped: Boolean, searching: Boolean) = _uiState.update {
             if (!it.search.open) return@update it
-            it.copy(
-                search = it.search.copy(
-                    current = current,
-                    total = found.size,
-                    capped = capped,
-                    pdfMatches = if (found.isEmpty()) null else PdfMatches(found),
-                    searching = searching,
-                ),
-            )
+            it.copy(search = it.search.withPdfMatches(found, suggested, capped, searching))
         }
         if (query.isBlank()) {
-            publish(emptyList(), current = -1, capped = false, searching = false)
+            publish(emptyList(), suggested = -1, capped = false, searching = false)
             return
         }
-        publish(emptyList(), current = -1, capped = false, searching = true)
+        publish(emptyList(), suggested = -1, capped = false, searching = true)
         val from = currentPage.value ?: 0
         val found = mutableListOf<PdfMatch>()
+        // -1 until there is a match to show first. Next and Previous may choose one before that.
         var current = -1
         var capped = false
         for (page in 0 until document.pageCount) {
@@ -667,6 +675,7 @@ class ViewerViewModel @Inject constructor(
                 }
                 found += PdfMatch(page, match)
             }
+            if (current == -1) current = _uiState.value.search.current
             if (current == -1 && page >= from && found.size > firstOnPage) {
                 current = firstOnPage
                 _pdfJumps.trySend(PdfJump.ToMatch(found[current]))
@@ -674,6 +683,7 @@ class ViewerViewModel @Inject constructor(
             publish(found.toList(), current, capped, searching = !capped)
             if (capped) break
         }
+        if (current == -1) current = _uiState.value.search.current
         if (current == -1 && found.isNotEmpty()) {
             current = 0
             _pdfJumps.trySend(PdfJump.ToMatch(found[0]))
@@ -686,12 +696,13 @@ class ViewerViewModel @Inject constructor(
         viewModelScope.launch { showFailure(uri, error) }
     }
 
-    /** Saves the page now (the viewer is leaving the screen). Runs on even if the viewer closes. */
+    /** Saves the page and zoom now (the viewer is leaving the screen). Runs on even if the viewer closes. */
     fun flushProgress() {
         val uri = libraryUri.value ?: return
         bookPosition.value?.let { (position, percent) -> appScope.launch { library.saveBookPosition(uri, percent, position) } }
         val page = currentPage.value ?: return
-        appScope.launch { library.saveProgress(uri, page) }
+        val zoom = currentZoom.value
+        appScope.launch { library.saveProgress(uri, page, zoom) }
     }
 
     fun toggleStar() {

@@ -82,17 +82,13 @@ class FileRepository @Inject constructor(
                 }
         } catch (_: SecurityException) {
             return@withContext FileResult.Failure(FileError.PermissionLost)
-        } catch (_: IllegalArgumentException) {
-            // Some providers reject the projection; the name falls back to the URI below.
-        } catch (_: UnsupportedOperationException) {
-            // Same: no metadata, carry on.
+        } catch (_: RuntimeException) {
+            // Some providers reject the projection or have no metadata; the name falls back to the URI below.
         }
 
         val providerType = try {
             resolver.getType(uri)
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalArgumentException) {
+        } catch (_: RuntimeException) {
             null
         }
 
@@ -102,17 +98,12 @@ class FileRepository @Inject constructor(
             mimeTypes = listOf(providerType, mimeHint),
             displayName = name,
             openStream = {
-                try {
-                    resolver.openInputStream(uri)
-                } catch (_: FileNotFoundException) {
-                    openError = FileError.NotFound
-                    null
-                } catch (_: SecurityException) {
-                    openError = FileError.PermissionLost
-                    null
-                } catch (_: IllegalArgumentException) {
-                    openError = FileError.NotFound
-                    null
+                when (val opened = openStreamBlocking(uri)) {
+                    is FileResult.Success -> opened.value
+                    is FileResult.Failure -> {
+                        openError = opened.error
+                        null
+                    }
                 }
             },
         )
@@ -134,17 +125,10 @@ class FileRepository @Inject constructor(
      * into the cache first.
      */
     suspend fun openSeekable(uri: Uri): FileResult<SeekableFile> = withContext(Dispatchers.IO) {
-        val descriptor = try {
-            resolver.openFileDescriptor(uri, "r")
-        } catch (_: FileNotFoundException) {
-            null
-        } catch (_: SecurityException) {
-            return@withContext FileResult.Failure(FileError.PermissionLost)
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
-        } ?: return@withContext FileResult.Failure(FileError.NotFound)
+        val descriptor = when (val opened = fromProvider { resolver.openFileDescriptor(uri, "r") }) {
+            is FileResult.Failure -> return@withContext opened
+            is FileResult.Success -> opened.value
+        }
 
         if (descriptor.isSeekable()) return@withContext FileResult.Success(SeekableFile(descriptor, null))
 
@@ -161,20 +145,10 @@ class FileRepository @Inject constructor(
      */
     suspend fun openForWrite(uri: Uri): FileResult<ParcelFileDescriptor> = withContext(Dispatchers.IO) {
         for (mode in WRITE_MODES) {
-            val descriptor = try {
-                resolver.openFileDescriptor(uri, mode)
-            } catch (_: SecurityException) {
-                return@withContext FileResult.Failure(FileError.PermissionLost)
-            } catch (_: FileNotFoundException) {
-                null
-            } catch (_: IllegalArgumentException) {
-                null
-            } catch (_: IllegalStateException) {
-                null
-            } catch (_: UnsupportedOperationException) {
-                null
+            val opened = fromProvider { resolver.openFileDescriptor(uri, mode) }
+            if (opened is FileResult.Success || (opened as FileResult.Failure).error == FileError.PermissionLost) {
+                return@withContext opened
             }
-            if (descriptor != null) return@withContext FileResult.Success(descriptor)
         }
         FileResult.Failure(FileError.NotFound)
     }
@@ -185,12 +159,8 @@ class FileRepository @Inject constructor(
             DocumentsContract.deleteDocument(resolver, uri)
         } catch (_: FileNotFoundException) {
             // Already gone.
-        } catch (_: SecurityException) {
-            // Not Caden's to delete after all; it stays, empty.
-        } catch (_: IllegalArgumentException) {
-            // Not a document URI.
-        } catch (_: UnsupportedOperationException) {
-            // The provider can't delete.
+        } catch (_: RuntimeException) {
+            // Not Caden's to delete after all, or the provider can't delete: it stays, empty.
         }
     }
 
@@ -227,15 +197,19 @@ class FileRepository @Inject constructor(
      * Opens [uri] as a stream. Blocking: the Word and Excel viewer calls it from the WebView's own
      * loader thread, which can't suspend.
      */
-    fun openStreamBlocking(uri: Uri): FileResult<InputStream> = try {
-        resolver.openInputStream(uri)?.let { FileResult.Success(it) } ?: FileResult.Failure(FileError.NotFound)
+    fun openStreamBlocking(uri: Uri): FileResult<InputStream> = fromProvider { resolver.openInputStream(uri) }
+
+    /**
+     * Asks another app's content provider for something. Whatever goes wrong inside that app can come back as
+     * almost any RuntimeException, and none of them may close Caden: they all mean the file can't be had.
+     */
+    private inline fun <T : Any> fromProvider(ask: () -> T?): FileResult<T> = try {
+        ask()?.let { FileResult.Success(it) } ?: FileResult.Failure(FileError.NotFound)
     } catch (_: FileNotFoundException) {
         FileResult.Failure(FileError.NotFound)
     } catch (_: SecurityException) {
         FileResult.Failure(FileError.PermissionLost)
-    } catch (_: IllegalArgumentException) {
-        FileResult.Failure(FileError.NotFound)
-    } catch (_: IllegalStateException) {
+    } catch (_: RuntimeException) {
         FileResult.Failure(FileError.NotFound)
     }
 
@@ -354,23 +328,17 @@ class FileRepository @Inject constructor(
             dir.mkdirs()
             val partial = File(dir, target.name + PART_SUFFIX)
             val error: FileError? = try {
-                val input = resolver.openInputStream(uri)
-                if (input == null) {
-                    FileError.NotFound
-                } else {
-                    val fits = input.use { copyAtMost(it, partial, InboxPolicy.MAX_COPY_BYTES) }
-                    when {
-                        !fits -> FileError.TooLarge
-                        !partial.renameTo(target) -> FileError.Corrupt
-                        else -> null
+                when (val opened = openStreamBlocking(uri)) {
+                    is FileResult.Failure -> opened.error
+                    is FileResult.Success -> {
+                        val fits = opened.value.use { copyAtMost(it, partial, InboxPolicy.MAX_COPY_BYTES) }
+                        when {
+                            !fits -> FileError.TooLarge
+                            !partial.renameTo(target) -> FileError.Corrupt
+                            else -> null
+                        }
                     }
                 }
-            } catch (_: FileNotFoundException) {
-                FileError.NotFound
-            } catch (_: SecurityException) {
-                FileError.PermissionLost
-            } catch (_: IllegalArgumentException) {
-                FileError.NotFound
             } catch (_: IOException) {
                 FileError.Corrupt
             }

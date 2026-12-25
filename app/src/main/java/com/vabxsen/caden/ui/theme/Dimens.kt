@@ -167,6 +167,12 @@ object CadenDimens {
     val PanelSwatchGap = 6.dp
     /** Undo and Done. */
     val PanelButtonHeight = 48.dp
+    /** In a window lower than this (a phone on its side) the Mark up panel is compact, so the page still shows. */
+    val ShortWindowHeight = 480.dp
+    val PanelCompactPadding = 8.dp
+    /** The compact panel is a single row where each tile and Done get at least this much; else it takes two. */
+    val PanelCompactTileWidth = 72.dp
+    val PanelCompactDoneWidth = 96.dp
     val SliderPageLabelWidth = 36.dp
     /** Above and below the rows in the contents, highlight and choice sheets. */
     val ControlsVerticalPadding = 8.dp

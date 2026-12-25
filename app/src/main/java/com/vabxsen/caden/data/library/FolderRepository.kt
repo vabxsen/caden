@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.FileNotFoundException
 import java.text.Collator
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -237,11 +236,8 @@ class FolderRepository @Inject constructor(
             resolver.query(childrenUri, CHILD_COLUMNS, null, null, null)
         } catch (_: SecurityException) {
             return FileError.PermissionLost
-        } catch (_: IllegalArgumentException) {
-            return FileError.NotFound
-        } catch (_: IllegalStateException) {
-            return FileError.NotFound
-        } catch (_: UnsupportedOperationException) {
+        } catch (_: RuntimeException) {
+            // Anything that goes wrong inside the app that holds the folder.
             return FileError.NotFound
         } ?: return FileError.NotFound
         cursor.use {
@@ -273,11 +269,7 @@ class FolderRepository @Inject constructor(
                 null,
                 null,
             )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: FileNotFoundException) {
+        } catch (_: RuntimeException) {
             null
         }
     }

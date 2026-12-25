@@ -51,6 +51,50 @@ class PdfZoomTest {
     }
 
     @Test
+    fun `a panel taking room leaves a zoomed page where it was, and its foot can be reached`() {
+        val state = PageZoomState()
+        // A page 1.4 times as tall as it is wide, fitted into the room there is.
+        val fitted = { room: PageZoomState.Size ->
+            val height = minOf(room.height, room.width * 1.4f)
+            PageZoomState.Size(height / 1.4f, height)
+        }
+        val open = PageZoomState.Size(1000f, 2000f)
+        state.onRoomChanged(open, middle = 1000f, fitted = fitted)
+        state.zoomTo(0, 2f, Offset.Zero, 1000f, 1400f, open)
+        state.panBy(Offset(120f, 200f), 1000f, 1400f, open)
+        val middleOfPage = 1000f + state.panY
+
+        val less = PageZoomState.Size(1000f, 1200f)
+        state.onRoomChanged(less, middle = 800f, fitted = fitted)
+        // Same height on screen (2 × 1400) and the page's middle still at the same spot.
+        assertEquals(2800f, state.zoom * fitted(less).height, 1f)
+        assertEquals(middleOfPage, 800f + state.panY, 1f)
+        assertEquals(120f, state.panX, 0.5f)
+
+        // Dragged up as far as it goes, the foot of the page is at the foot of the room, above the panel.
+        state.panBy(Offset(0f, -9000f), fitted(less).width, fitted(less).height, less)
+        assertEquals(1400f, 800f + state.panY + state.zoom * fitted(less).height / 2f, 1f)
+    }
+
+    @Test
+    fun `a page at fit stays at fit when the room changes`() {
+        val state = PageZoomState()
+        val fitted = { room: PageZoomState.Size -> room }
+        state.reset(0)
+        state.onRoomChanged(PageZoomState.Size(1000f, 2000f), middle = 1000f, fitted = fitted)
+        state.onRoomChanged(PageZoomState.Size(1000f, 900f), middle = 600f, fitted = fitted)
+        assertEquals(1f, state.zoom)
+        assertEquals(0f, state.panY)
+    }
+
+    @Test
+    fun `a page is drawn in its own shape, unless it is too tall to lay out`() {
+        assertEquals(1080 * 842 / 595f, PageSize(595, 842).heightFor(1080), 1f)
+        // 10 × 14,400 points: 1,555,200 pixels tall on a phone, which Compose refuses to lay out.
+        assertEquals(250_000f, PageSize(10, 14_400).heightFor(1080))
+    }
+
+    @Test
     fun `saved sideways position comes back at the new width`() {
         val state = ListZoomState(initialZoom = 3f, initialPanFraction = 0.5f)
         state.onViewportWidth(800)

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -206,7 +205,7 @@ fun PdfPages(
                 else -> slotWidthPx + gapPx
             }
         }
-        val rowHeight: (Int) -> Float = { spread -> spreads.pages(spread).maxOf { slotWidthPx / pageSizes[it].aspectRatio } }
+        val rowHeight: (Int) -> Float = { spread -> spreads.pages(spread).maxOf { pageSizes[it].heightFor(slotWidthPx) } }
 
         // Not rememberSaveable: a saved pixel offset is wrong once the width changes. The view model
         // keeps the position as page + fraction instead, which fits any width. The viewer survives
@@ -286,7 +285,7 @@ fun PdfPages(
                         val y = jump.y
                         if (size.height > 0 && y != null && y > 0f) {
                             // The spot goes just under the top bar, where the page itself would start.
-                            listState.scrollBy(y.coerceAtMost(size.height.toFloat()) / size.height * slotWidthPx / size.aspectRatio)
+                            listState.scrollBy(y.coerceAtMost(size.height.toFloat()) / size.height * size.heightFor(slotWidthPx))
                         }
                     }
                     is PdfJump.ToMatch -> {
@@ -296,7 +295,7 @@ fun PdfPages(
                         val size = pageSizes[page]
                         if (size.width <= 0 || size.height <= 0) return@collect
                         // Put the match a third of the way down the space under the top bar.
-                        val itemHeight = slotWidthPx / size.aspectRatio
+                        val itemHeight = size.heightFor(slotWidthPx)
                         val zoom = zoomState.zoom
                         val visibleHeight = (viewportHeight - topPaddingPx) / zoom
                         listState.scrollBy(box.top / size.height * itemHeight - visibleHeight / 3f)
@@ -533,7 +532,7 @@ internal fun PdfPage(
         modifier = modifier
             // Handles hang below the text, over the next page: this page is drawn above it while it has them.
             .zIndex(if (selected != null) 1f else 0f)
-            .aspectRatio(size.aspectRatio)
+            .pageShape(size)
             .then(
                 if (spots == null) {
                     Modifier

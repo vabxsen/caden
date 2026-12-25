@@ -120,7 +120,8 @@ class LibraryRepository @Inject constructor(
         }
     }
 
-    suspend fun saveProgress(uri: String, page: Int, zoom: Float? = null) {
+    /** A PDF's place. [zoom] replaces the saved one, null included, so pass the zoom in use. */
+    suspend fun saveProgress(uri: String, page: Int, zoom: Float?) {
         dao.updateProgress(uri, page, zoom)
     }
 

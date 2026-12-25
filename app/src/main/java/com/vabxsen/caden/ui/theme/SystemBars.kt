@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.graphics.drawable.toDrawable
 import com.vabxsen.caden.data.settings.ThemeMode
 
@@ -84,8 +85,15 @@ fun CadenScreenTheme(theme: ThemeMode?, onThemeShown: () -> Unit, content: @Comp
     val dark = isDarkTheme(theme)
     val activity = LocalActivity.current as? ComponentActivity
     val background = (if (dark) CadenDarkPalette else CadenLightPalette).background.toArgb()
-    DisposableEffect(activity, dark) {
+    // Also after every configuration change: enableEdgeToEdge keeps the first style it was ever given and applies that
+    // one again on each change. A new theme causes one itself (syncAppNightMode), which would put the icons back to
+    // the colour they had when the screen opened.
+    val configuration = LocalConfiguration.current
+    DisposableEffect(activity, dark, configuration) {
         activity?.applyCadenSystemBars(dark)
+        onDispose {}
+    }
+    DisposableEffect(activity, background) {
         activity?.window?.setBackgroundDrawable(background.toDrawable())
         onDispose {}
     }

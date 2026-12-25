@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -440,6 +441,8 @@ private fun ViewerContentScreen(
                 val onPageTap = { if (!markupOpen) chromeVisible = !chromeVisible }
                 val markupHooks = rememberPdfMarkupHooks(content.markup, markupUi)
                 if (state.horizontal) {
+                    // These panels stay up while their tool is in use, so the page keeps clear of them and the bar.
+                    val docked = placing != null || (markupOpen && !state.search.open)
                     PdfPager(
                         loader = content.loader,
                         pageSizes = content.pageSizes,
@@ -447,6 +450,8 @@ private fun ViewerContentScreen(
                         look = look,
                         twoPages = twoPages,
                         chromeVisible = barVisible,
+                        coveredTop = if (docked) CadenDimens.ViewerBarHeight + CadenDimens.PageGap else 0.dp,
+                        coveredBottom = if (docked) bottomPanel + CadenDimens.PageGap else 0.dp,
                         onTap = onPageTap,
                         onLink = onPdfLink,
                         onCopy = onPdfCopy,

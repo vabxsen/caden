@@ -305,6 +305,8 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   the sideways pan is kept across rotation but not saved.
 - **Horizontal mode** is a pager, one page at a time, each page fitted inside the safe area with the bars over
   it. Zoom there is per page (pinch, double-tap); while zoomed, a swipe pans instead of turning the page.
+  While the Mark up or signature panel is up, the page is fitted between the bar and the panel instead (see "Bug
+  fixes").
   Turning the page resets the zoom to 1x.
 - **Controls bar** (PDFs only, at the bottom, hidden with the top bar on a tap): an orange page slider that
   moves through the document while dragging, Thumbnails (a bottom sheet, 3 columns, the current page outlined
@@ -767,7 +769,36 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - **Checked on the emulator:** 18 PDFs, 9 Word and 8 Excel files listed, the same as in the index; 2,000 extra PDFs;
   a file added and deleted with the list open; Share from a file never opened; access turned off again.
 
+## Bug fixes (Dec 2026)
+An audit of the app found nine bugs. All were reproduced on the emulator, fixed, and checked there again.
+- **Mark up in a short window** (under 480 dp tall: a phone on its side) is a compact panel: tools, colours, Undo and
+  Done in one row, or two when they don't fit (large text). The title, page number and hint are left out there; a
+  tool without colours, or a PDF without text, shows its line in place of the colours. The full panel left almost
+  no page to mark. New tokens: `ShortWindowHeight`, `PanelCompactPadding`, `PanelCompactTileWidth`,
+  `PanelCompactDoneWidth`.
+- **Mark up in Horizontal mode**: the panel hid the foot of the page, and no drag could reach it. While that panel or
+  the signature one is up, `PdfPager` fits pages between the bar and the panel. A page already zoomed keeps its size
+  and spot on screen (`PageZoomState.onRoomChanged`). In plain reading the bars still lie over the page.
+- **Status bar icons after a theme switch**: `enableEdgeToEdge` (activity 1.13) keeps the first style it is given and
+  applies that one again on every configuration change, and a theme switch causes one. `CadenScreenTheme` now sets
+  the bars again after each change.
+- **PDF zoom** was saved, then cleared on leaving the file. `saveProgress` no longer has a default for the zoom.
+- **Next and Previous during a PDF search**: each new batch of matches put the first one back as current. The match the
+  reader chose now stays (`ViewerSearch.withPdfMatches`).
+- **Errors from other apps' providers**: they can be almost any `RuntimeException` (`content://media/` gives an
+  `IllegalStateException`), so `FileRepository` and `FolderRepository` treat them all as "not available".
+- **Very tall PDF pages**: Compose can't lay out more than about 262,000 px, so a page over about 230 times as tall as
+  it is wide closed the app. `PageSize.heightFor` limits it.
+- **Sheets**: the sideways place is kept at the top row too; merged ranges are looked up instead of walked cell by cell
+  (20,000 overlapping merges took over half a minute, now a few milliseconds; where merges overlap, which Excel
+  never writes, the first one wins); and sheets named like parts of JavaScript ("constructor", "__proto__") show
+  their cells.
+- **Checks**: `testDebugUnitTest` (179 tests), `assembleDebug` and `lint` pass.
+
 ## Known limitations (to fill in as phases land)
+- **Marking up in landscape with Horizontal scroll** fits the whole page above the panel, so it starts small: pinch or
+  double-tap to zoom in.
+- **A PDF page over about 230 times as tall as it is wide** is drawn squeezed.
 - **All files access was only tried on Android 17.** The Android 8 to 10 path (a permission box, folder names from
   paths) and memory cards haven't been run.
 - **If All files access is turned off again**, files opened from the phone lists stay in Recents but can't be opened until

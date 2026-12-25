@@ -114,6 +114,34 @@ class PageZoomState {
 
     val zoomed: Boolean get() = zoom > PdfZoomLevels.MIN + 0.01f
 
+    /** The room pages are fitted into, and its middle measured down the screen (see [onRoomChanged]). */
+    private var room: Size? = null
+    private var roomMiddle = 0f
+
+    /**
+     * Pages are now fitted into [viewport], whose middle is [middle] pixels down the screen; [fitted] is the size of
+     * [page] at 1× in a given room. A zoomed page stays the same size on screen and in the same spot when a panel
+     * takes some of the room or gives it back, as far as the new room allows.
+     */
+    fun onRoomChanged(viewport: Size, middle: Float, fitted: (Size) -> Size) {
+        val before = room
+        val middleBefore = roomMiddle
+        room = viewport
+        roomMiddle = middle
+        if (before == null || !zoomed || (before == viewport && middleBefore == middle)) return
+        val was = fitted(before)
+        val now = fitted(viewport)
+        // Only a panel: a new width is a turned or resized window, where the page is fitted afresh.
+        if (before.width == viewport.width && was.height > 0f && now.height > 0f) {
+            val new = (zoom * was.height / now.height).coerceIn(PdfZoomLevels.MIN, PdfZoomLevels.MAX)
+            val growth = new * now.height / (zoom * was.height)
+            zoom = new
+            panX *= growth
+            panY = (middleBefore + panY - middle) * growth
+        }
+        clamp(now.width, now.height, viewport)
+    }
+
     /** Back to 1× (the page changed). */
     fun reset(newPage: Int) {
         page = newPage

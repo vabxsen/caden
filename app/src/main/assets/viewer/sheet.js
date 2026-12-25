@@ -128,7 +128,7 @@
    * 47-row one on show). Throws if they can't be read.
    */
   function loadSheet(sheet) {
-    if (!sheet.ws) sheet.ws = parse(fileBytes, [sheet.name]).Sheets[sheet.name] || {};
+    if (!sheet.ws) sheet.ws = cellsOf(parse(fileBytes, [sheet.name]), sheet.name) || {};
     // Every sheet read (a CSV, or a workbook SheetJS read whole, at once): the file itself is no longer needed.
     if (fileBytes && sheets.every(function (s) { return s.ws; })) fileBytes = null;
     return sheet.ws;
@@ -185,12 +185,24 @@
     return 'sep=' + best + '\n' + text;
   }
 
+  /**
+   * The cells SheetJS read for the sheet called [name], or null if it hasn't read that one. It keeps them in a plain
+   * object, where a sheet called "constructor" or "toString" would otherwise find a part of JavaScript instead,
+   * and one called "__proto__" becomes the object's prototype.
+   */
+  function cellsOf(workbook, name) {
+    const all = workbook.Sheets;
+    if (Object.prototype.hasOwnProperty.call(all, name)) return all[name];
+    const proto = Object.getPrototypeOf(all);
+    return name === '__proto__' && proto !== Object.prototype ? proto : null;
+  }
+
   /** The tabs Excel would show: hidden sheets are left out. */
   function visibleSheets(workbook) {
     const info = (workbook.Workbook && workbook.Workbook.Sheets) || [];
     const all = workbook.SheetNames.map(function (name, i) {
       // ws is null for a sheet whose cells haven't been read yet (see loadSheet).
-      return { name: name, ws: workbook.Sheets[name] || null, hidden: !!(info[i] && info[i].Hidden), model: null, place: null };
+      return { name: name, ws: cellsOf(workbook, name), hidden: !!(info[i] && info[i].Hidden), model: null, place: null };
     });
     const shown = all.filter(function (s) { return !s.hidden; });
     return shown.length ? shown : all;
@@ -300,19 +312,13 @@
 
     // Merged ranges in row and column positions (hidden rows and columns don't count).
     const placed = [];
+    const rowSpan = visibleSpan(rowPos, maxR);
+    const colSpan = visibleSpan(colPos, maxC);
     merges.forEach(function (m) {
-      let r0 = -1;
-      let r1 = -1;
-      for (let r = m.s.r; r <= Math.min(m.e.r, maxR); r++) {
-        if (rowPos[r] >= 0) { if (r0 < 0) r0 = rowPos[r]; r1 = rowPos[r]; }
-      }
-      let c0 = -1;
-      let c1 = -1;
-      for (let c = m.s.c; c <= Math.min(m.e.c, maxC); c++) {
-        if (colPos[c] >= 0) { if (c0 < 0) c0 = colPos[c]; c1 = colPos[c]; }
-      }
-      if (r0 < 0 || c0 < 0 || (r0 === r1 && c0 === c1)) return;
-      placed.push({ r0: r0, r1: r1, c0: c0, c1: c1, anchorR: m.s.r, anchorC: m.s.c });
+      const down = rowSpan(m.s.r, m.e.r);
+      const across = colSpan(m.s.c, m.e.c);
+      if (!down || !across || (down[0] === down[1] && across[0] === across[1])) return;
+      placed.push({ r0: down[0], r1: down[1], c0: across[0], c1: across[1], anchorR: m.s.r, anchorC: m.s.c });
     });
 
     const perChunk = Math.min(MAX_CHUNK_ROWS, Math.max(MIN_CHUNK_ROWS, Math.floor(CELLS_PER_CHUNK / Math.max(1, cols.length))));
@@ -335,6 +341,23 @@
       maxR: maxR,
     };
     return sheet.model;
+  }
+
+  /**
+   * For rows or columns 0 to [max] and their positions on show ([pos], -1 when hidden): a function giving the first
+   * and last position shown between two of them, or null if all are hidden. Looked up, not counted, so thousands
+   * of merges over whole columns cost no more than small ones.
+   */
+  function visibleSpan(pos, max) {
+    // How many are shown before each one; the first shown at or after it has that same position.
+    const before = new Int32Array(max + 2);
+    for (let i = 0; i <= max; i++) before[i + 1] = before[i] + (pos[i] >= 0 ? 1 : 0);
+    return function (from, to) {
+      const start = Math.max(0, from);
+      const end = Math.min(to, max);
+      if (start > end || before[start] === before[end + 1]) return null;
+      return [before[start], before[end + 1] - 1];
+    };
   }
 
   function chunkHeight(m, k) {
@@ -377,6 +400,7 @@
       scrollToRow(place.row, place.x);
     } else {
       for (let k = 0; k < Math.min(INITIAL_CHUNKS, m.chunkCount); k++) append();
+      if (place && place.x > 0) window.scrollTo(place.x, 0);
     }
   }
 
@@ -459,17 +483,26 @@
     const current = search.matches[search.index];
 
     // Merged cells in this chunk: the first cell of each merge spans it; the rest are skipped. A merge
-    // that crosses a chunk boundary is drawn in each chunk, with its value in the first part.
-    const cover = new Map();
+    // that crosses a chunk boundary is drawn in each chunk, with its value in the first part. Merges can't overlap
+    // in Excel; in a broken file the first one listed wins, so no cell is ever merged twice.
+    const covered = new Uint8Array((end - start) * ncols);
+    const isCovered = function (rp, cp) { return covered[(rp - start) * ncols + cp] === 1; };
+    const spans = new Map();
     for (let i = 0; i < m.merges.length; i++) {
       const g = m.merges[i];
       if (g.r1 < start || g.r0 >= end) continue;
       const top = Math.max(g.r0, start);
       const bottom = Math.min(g.r1, end - 1);
-      for (let rp = top; rp <= bottom; rp++) {
-        for (let cp = g.c0; cp <= g.c1; cp++) cover.set(rp * KEY + cp, null);
+      let free = true;
+      for (let rp = top; free && rp <= bottom; rp++) {
+        for (let cp = g.c0; free && cp <= g.c1; cp++) free = !isCovered(rp, cp);
       }
-      cover.set(top * KEY + g.c0, {
+      if (!free) continue;
+      for (let rp = top; rp <= bottom; rp++) {
+        const line = (rp - start) * ncols;
+        covered.fill(1, line + g.c0, line + g.c1 + 1);
+      }
+      spans.set(top * KEY + g.c0, {
         rowspan: bottom - top + 1,
         colspan: g.c1 - g.c0 + 1,
         anchorR: g.anchorR,
@@ -484,13 +517,12 @@
       const row = m.data[r];
       html += '<tr data-r="' + r + '" style="height:' + m.heights[p] + 'px"><th>' + (r + 1) + '</th>';
       for (let cp = 0; cp < ncols; cp++) {
-        const key = p * KEY + cp;
         let span = '';
         let cell;
         let r0 = r;
         let c0 = m.cols[cp];
-        if (cover.has(key)) {
-          const merge = cover.get(key);
+        if (isCovered(p, cp)) {
+          const merge = spans.get(p * KEY + cp);
           if (!merge) continue;
           span = (merge.rowspan > 1 ? ' rowspan="' + merge.rowspan + '"' : '') +
             (merge.colspan > 1 ? ' colspan="' + merge.colspan + '"' : '');
@@ -521,7 +553,7 @@
         let runOn = 0;
         if (!cls && text && !span) {
           for (let n = cp + 1; n < ncols && n - cp <= MAX_OVERFLOW_CELLS; n++) {
-            if (cover.has(p * KEY + n) || hasValue(row && row[m.cols[n]])) break;
+            if (isCovered(p, n) || hasValue(row && row[m.cols[n]])) break;
             runOn += m.widths[n];
           }
           if (runOn > 0) cls = 'ov';

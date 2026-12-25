@@ -7,6 +7,10 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
 import androidx.core.graphics.createBitmap
 import com.vabxsen.caden.data.files.FileError
 import com.vabxsen.caden.data.files.FileResult
@@ -33,6 +37,25 @@ data class PageSize(val width: Int, val height: Int) {
     /** Width / height, with a sane fallback for broken pages. */
     val aspectRatio: Float
         get() = if (width > 0 && height > 0) width.toFloat() / height else 1f / 1.4142f
+
+    /**
+     * How tall the page is drawn when it is [widthPx] pixels wide. Compose can't lay out anything taller than
+     * [MAX_LAYOUT_HEIGHT], so a page hundreds of times taller than it is wide is squeezed to that.
+     */
+    fun heightFor(widthPx: Int): Float = (widthPx / aspectRatio).coerceAtMost(MAX_LAYOUT_HEIGHT)
+
+    private companion object {
+        /** A little under Compose's limit (262,142 pixels) for anything up to 8,190 pixels wide. */
+        const val MAX_LAYOUT_HEIGHT = 250_000f
+    }
+}
+
+/** As wide as there is room for, and as tall as [page] is at that width: its own shape, or nearly (see [PageSize.heightFor]). */
+internal fun Modifier.pageShape(page: PageSize): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = constraints.constrainHeight(page.heightFor(width).roundToInt())
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
 }
 
 /**

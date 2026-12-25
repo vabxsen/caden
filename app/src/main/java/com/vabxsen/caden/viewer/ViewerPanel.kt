@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +58,7 @@ import com.vabxsen.caden.ui.theme.CadenTheme
 internal fun ViewerPanel(
     modifier: Modifier = Modifier,
     onContentHeight: ((Dp) -> Unit)? = null,
+    verticalPadding: Dp = CadenDimens.PanelVerticalPadding,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -78,10 +81,18 @@ internal fun ViewerPanel(
                     Modifier
                 },
             )
-            .padding(horizontal = CadenDimens.ScreenHorizontal, vertical = CadenDimens.PanelVerticalPadding),
+            .padding(horizontal = CadenDimens.ScreenHorizontal, vertical = verticalPadding),
         verticalArrangement = Arrangement.spacedBy(CadenDimens.PanelGap),
         content = content,
     )
+}
+
+/** Whether the window is too low for a tall panel: a phone on its side, or a small half of a split screen. */
+@Composable
+internal fun rememberShortWindow(): Boolean {
+    val height = LocalWindowInfo.current.containerSize.height
+    val density = LocalDensity.current
+    return remember(height, density) { with(density) { height.toDp() } < CadenDimens.ShortWindowHeight }
 }
 
 /** How a panel tile behaves: a plain button, an on/off switch, or one choice of several. */
