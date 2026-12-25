@@ -128,7 +128,7 @@ Caden opens in a light theme, with bold colour-coded tiles for each file type an
 **Icons and app icon**
 
 - Outline icons, 2 dp stroke, from Material Symbols (Outlined) or Lucide drawn as vector drawables. No emoji.
-- App icon: an adaptive icon of a document with a folded top-right corner and a bold "C" cut into it, white on `#121316`, with the folded corner in orange `#FF7A59`. Also provide a monochrome layer for themed icons.
+- App icon: an adaptive icon of a black cat (`#121316`) peeking over a white page, its tail curling up behind, on yellow `#FFD43B`. The page has two grey lines of text (`#C9CDD6`) and a folded bottom-right corner in orange `#FF7A59`. Also provide a monochrome layer for themed icons.
 - The window and splash use the theme's background. On Android 12+ Caden tells Android the chosen theme so the next splash matches; on 8 to 11 the splash follows the phone's dark setting.
 
 **Motion**

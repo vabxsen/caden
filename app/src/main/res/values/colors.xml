@@ -7,5 +7,7 @@
     <color name="caden_background">#FFEEF0F4</color>
     <color name="caden_pdf">#FFFF7A59</color>
     <color name="icon_page">#FFFFFFFF</color>
-    <color name="ic_launcher_background">#FF121316</color>
+    <color name="icon_ink">#FF121316</color>
+    <color name="icon_lines">#FFC9CDD6</color>
+    <color name="ic_launcher_background">#FFFFD43B</color>
 </resources>

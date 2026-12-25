@@ -105,9 +105,15 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Icons** are Lucide (ISC) as vector drawables, 2 dp stroke. Licence in `assets/licenses/`.
 - **Fonts** are the Google Fonts variable TTFs of Space Grotesk and Inter (OFL 1.1) in `res/font`; weights
   are instances of the `wght` axis. Licences in `assets/licenses/`, listed on the licences screen.
-- **App icon**: adaptive icon with foreground and monochrome layers. The "C" is a real cut-out
-  (evenOdd fill), and the orange fold is separated from the page by a thin gap so it also reads in the
-  single-colour themed icon.
+- **App icon**: adaptive icon with foreground and monochrome layers. Since Dec 25, 2026 it is a cat peeking over a
+  page, chosen by the user from 28 sketches (number 16, "cat with a tail"); before, a page with a "C" cut out of it.
+  - Both layers are drawn on a 100 x 100 grid scaled onto the 72 dp that launchers show, inside the 66 dp safe circle.
+    The picture sits a little up and left of the grid, so the tail doesn't push it off centre.
+  - In the themed icon the page is an outline and the whites of the eyes are holes, since one colour can't tell the
+    white page from the black cat.
+  - Its colours are in `res/values/colors.xml` (`icon_ink`, `icon_page`, `icon_lines`, `caden_pdf`,
+    `ic_launcher_background`), the same values as the tokens.
+  - Checked on the Android 17 emulator: app list, home screen, themed icon, and the splash in both themes.
 - **Motion**: 150–250 ms with the Material standard easing curve. Compose scales animations by the
   system animator duration, so "Remove animations" makes them instant.
 - **Backups**: `allowBackup=false`, plus data-extraction rules that exclude everything. Recents will hold
@@ -543,7 +549,9 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 **Step 1: theme, tokens and the Home shell**
 - **Light by default.** A Theme setting nobody chose (or an unknown stored value) is Light; anyone who picked Dark
   or System keeps it. The light background is `#EEF0F4` (was `#F1F2F5`), so the white cards stand out. On the
-  light splash Android draws the icon on its own dark circle.
+  splash the icon sits on its own circle (dark until Dec 25, 2026, yellow since). The theme asks for that circle
+  (`windowSplashScreenIconBackgroundColor`): left to itself Android dropped it, and a black cat on the dark splash
+  can't be seen.
 - **Window and splash follow the setting.** `res/values` is light and `res/values-night` dark. On Android 12+
   Caden tells Android the chosen theme with `UiModeManager.setApplicationNightMode` whenever the setting is shown
   (Light = no, Dark = yes, System = auto), so the next cold start's splash and window match. Phase 7 dropped this

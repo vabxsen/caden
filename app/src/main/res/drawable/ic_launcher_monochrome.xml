@@ -1,16 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Monochrome layer for themed icons: same geometry as the foreground, one colour. -->
+<!--
+    Monochrome layer for themed icons: the same cat and page as the foreground, in one colour. The page is an outline
+    and the whites of the eyes are real holes, so the launcher's own colour shows through.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M38,29H58V41A4,4 0,0 0,62 45H74V75A4,4 0,0 1,70 79H38A4,4 0,0 1,34 75V33A4,4 0,0 1,38 29Z
-            M62.485,51.515A12,12 0,1 0,62.485 68.485L58.243,64.243A6,6 0,1 1,58.243 55.757Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M60,29L74,43H62A2,2 0,0 1,60 41Z" />
+    <group
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateX="15.84"
+        android:translateY="14.04">
+        <!-- Tail, starting at the page's edge. -->
+        <path
+            android:pathData="M74,65.5C89,63 92,48 82,38"
+            android:strokeWidth="7"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
+        <!-- Head and ears. The eye holes are drawn 1.5 larger, because the outline takes that much back. -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M29,57V26L41,35.5Q50,32.5 59,35.5L71,26V57Z
+                M34.5,48a7,7 0,1 1,14 0a7,7 0,1 1,-14 0Z
+                M51.5,48a7,7 0,1 1,14 0a7,7 0,1 1,-14 0Z"
+            android:strokeWidth="3"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M39.8,49.3a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0Z
+                M54.8,49.3a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0Z" />
+        <!-- Page outline, folded corner and two lines of text. -->
+        <path
+            android:pathData="M30,59H70A2,2 0,0 1,72 61V76.2L62.2,86H30A2,2 0,0 1,28 84V61A2,2 0,0 1,30 59Z"
+            android:strokeWidth="4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M73,75.5L61.5,87V75.5Z" />
+        <path
+            android:pathData="M37,71H63M37,79H52"
+            android:strokeWidth="4.5"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
+        <!-- Paws over the page's top edge. -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M31,60a5,5 0,1 1,10 0a5,5 0,1 1,-10 0Z
+                M59,60a5,5 0,1 1,10 0a5,5 0,1 1,-10 0Z" />
+    </group>
 </vector>

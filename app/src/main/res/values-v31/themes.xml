@@ -2,5 +2,7 @@
 <resources>
     <style name="Theme.Caden" parent="Base.Theme.Caden">
         <item name="android:windowSplashScreenBackground">@color/caden_background</item>
+        <!-- Android may leave the icon's own background out, and the black cat can't be seen on the dark splash. -->
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
     </style>
 </resources>
