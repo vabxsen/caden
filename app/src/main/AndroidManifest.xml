@@ -3,12 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        Caden is fully offline. This guard strips INTERNET from the merged manifest even if a
-        library ever declares it.
+        Only for Settings, "Check for updates" (data/update): it asks GitHub for the newest version and downloads it,
+        and only when the user taps it. Everything else in Caden works offline; the viewers' WebView blocks the network.
     -->
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Hands the downloaded update to Android's installer, which asks the user before it installs anything. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
         Lists every PDF, Word and Excel file on the phone by itself, once the user turns "All files access" on in
@@ -77,6 +77,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Caden"
+        android:usesCleartextTraffic="false"
         tools:targetApi="31">
 
         <!--

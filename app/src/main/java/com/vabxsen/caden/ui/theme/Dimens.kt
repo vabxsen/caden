@@ -217,6 +217,11 @@ object CadenDimens {
     val SignatureFrame = 1.5.dp
     val SignatureHandle = 16.dp
 
+    // Check for updates: Caden's icon in a progress ring
+    val UpdateRing = 128.dp
+    val UpdateRingStroke = 6.dp
+    val UpdateIcon = 96.dp
+
     // Browse
     val FolderIcon = 22.dp
 }
@@ -238,6 +243,10 @@ object CadenMotion {
 
     /** Settings, "Make Caden the default": pause between one "Open with" box and the next. */
     const val NEXT_STEP_PAUSE_MS = 400L
+
+    /** Check for updates: the icon shrinks this much and back, each way this long, while there is work going on. */
+    const val BREATHE_MS = 900
+    const val BREATHE_SCALE = 0.92f
     const val PRESSED_SCALE = 0.97f
 
     /** Material "standard" easing curve. */

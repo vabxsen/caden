@@ -1,7 +1,6 @@
 package com.vabxsen.caden.ui.settings
 
 import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -36,7 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -65,9 +63,6 @@ import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
 import com.vabxsen.caden.viewer.typeNameRes
 
-/** Caden's newest release on GitHub; GitHub shows the list of releases while there is none. */
-private const val RELEASES_URL = "https://github.com/vabxsen/caden/releases/latest"
-
 /** Settings: which app opens each file type, reading settings, Clear recents, and About. */
 @Composable
 fun SettingsScreen(
@@ -75,6 +70,7 @@ fun SettingsScreen(
     onOpenLicences: () -> Unit,
     onMessage: (String) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
+    updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -182,20 +178,11 @@ fun SettingsScreen(
                 color = colors.textSecondary,
             )
         }
-        val noBrowserMessage = stringResource(R.string.pdf_link_no_app)
         AboutLinkRow(
             title = stringResource(R.string.settings_check_updates),
             detail = stringResource(R.string.settings_check_updates_detail),
-            icon = R.drawable.ic_open_external,
-            onClick = {
-                // The browser checks, not Caden: Caden has no internet access (see "Check for updates" in NOTES.md).
-                val intent = Intent(Intent.ACTION_VIEW, RELEASES_URL.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
-                try {
-                    context.startActivity(intent)
-                } catch (_: ActivityNotFoundException) {
-                    onMessage(noBrowserMessage)
-                }
-            },
+            icon = R.drawable.ic_download,
+            onClick = updateViewModel.updates::start,
         )
         AboutLinkRow(
             title = stringResource(R.string.settings_licences),
@@ -203,6 +190,8 @@ fun SettingsScreen(
             onClick = onOpenLicences,
         )
     }
+
+    UpdateSheet(updateViewModel)
 
     if (state.confirmClearRecents) {
         CadenDialog(

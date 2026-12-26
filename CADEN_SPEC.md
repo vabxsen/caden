@@ -16,7 +16,7 @@ Keep this file in the repo. Claude Code should re-read it at the start of every 
 
 ## Role and goal
 
-You are a senior Android engineer. Build **Caden**, a fast, fully offline Android app that opens PDF, Word (.docx) and Excel (.xlsx) files. It is a personal app for one user, not for the Play Store, but build it to production quality.
+You are a senior Android engineer. Build **Caden**, a fast Android app that works fully offline and opens PDF, Word (.docx) and Excel (.xlsx) files. It is a personal app for one user, not for the Play Store, but build it to production quality.
 
 What Caden must do:
 
@@ -24,7 +24,7 @@ What Caden must do:
 - Show PDFs page by page with smooth scrolling, pinch zoom, page jump, thumbnails and a dark page mode.
 - Show Word documents as readable pages and Excel files as scrollable tables with sheet tabs.
 - Remember recent files, starred files and the last page read in each PDF.
-- Work with no internet at all. Never upload or send a file anywhere.
+- Work with no internet at all, except to update itself when asked. Never upload or send a file anywhere.
 
 Out of scope for v1: editing the text of documents, cloud sync, accounts, ads and analytics. (Annotations, forms, signing and more formats were added on Dec 13, 2026: see "Added features".)
 
@@ -58,7 +58,7 @@ Project settings:
 - `minSdk` 26, `targetSdk` and `compileSdk` = latest stable.
 - Kotlin version catalog (`libs.versions.toml`) for all dependencies.
 - Release build with R8 minify and resource shrinking on. Target APK size under 10 MB.
-- No `INTERNET` permission in the manifest. The app must not be able to go online.
+- Internet (changed Dec 26, 2026): the `INTERNET` and `REQUEST_INSTALL_PACKAGES` permissions are only for **Check for updates**. Caden goes online only when the user taps it, and only to GitHub over HTTPS. The viewers' `WebView` blocks the network.
 - Storage permissions (changed Dec 25, 2026): `MANAGE_EXTERNAL_STORAGE` ("All files access"), and `READ_EXTERNAL_STORAGE` on Android 8 to 10 only, so the type lists and Search can show every file on the phone. Optional: Caden asks in those screens and works without it. It only reads with it, through `MediaStore` and `ContentResolver`. All other file access goes through the Storage Access Framework.
 
 Package layout:
@@ -176,7 +176,7 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 - PDF scroll direction: Vertical / Horizontal (page by page).
 - Keep screen on while reading: on/off.
 - Clear recents. Saved signature.
-- About: version; **Check for updates**, which opens the latest GitHub release (`github.com/vabxsen/caden/releases/latest`) in the browser, since Caden itself never goes online; open-source licences for the bundled JS libraries and fonts.
+- About: version; **Check for updates**, which asks GitHub for the newest release, downloads its APK and hands it to Android's installer, in a bottom sheet: Caden's icon in a ring that turns while checking and installing and fills up with the download, a line saying what is happening, and Cancel. The download is checked (SHA-256, package, version, signing key) before the installer opens; open-source licences for the bundled JS libraries and fonts.
 
 **6. Viewers**: PDF, Office (docx/xlsx/csv/doc/xls/pptx), EPUB and Text, each described in its own section below. All viewers share a top bar: a back button on `surface`, the type badge, the file name (one line, ellipsis), and actions (search where supported, star, more menu with Share, Open with another app, File info).
 
@@ -459,7 +459,7 @@ Caden is done when it opens every supported file the user throws at it without c
 
 **Do not**
 
-- Add the `INTERNET` permission, analytics, crash reporters that send data, or ads.
+- Use the `INTERNET` permission for anything but Check for updates, or add analytics, crash reporters that send data, or ads.
 - Read raw file paths, or use All files access for anything but listing and reading the user's documents.
 - Load anything from a CDN at runtime. All JS and fonts ship inside the APK.
 - Change the colours, fonts or layout from the design system without asking.

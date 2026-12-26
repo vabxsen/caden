@@ -1,8 +1,8 @@
 # Caden
 
-**Opens your files. Never goes online.**
+**Opens your files. Keeps them on your phone.**
 
-Caden is a fast file viewer for Android. It opens PDFs, Office files, e-books and text, and it has no internet permission at all, so the app can't send your files anywhere.
+Caden is a fast file viewer for Android. It opens PDFs, Office files, e-books and text, works fully offline, and never sends your files anywhere.
 
 [**Download the latest APK**](https://github.com/vabxsen/caden/releases/latest) · Android 8.0 or later
 
@@ -34,10 +34,11 @@ Some PDF tools, such as search and opening password-protected files, need Androi
 
 ## Privacy
 
-- No internet permission, account, ads or analytics.
+- No account, ads or analytics.
+- Caden goes online only when you tap *Check for updates*, and only to download the newest version from GitHub.
 - Listing every file needs Android's *All files access*, which is off until you turn it on. Caden only uses it to list and read your files.
 - Without it, Caden only sees files you open and folders you choose.
-- *Check for updates* opens the releases page in your browser. Caden itself stays offline.
+- Updates are checked before Android asks you to install them.
 
 ## Build it
 

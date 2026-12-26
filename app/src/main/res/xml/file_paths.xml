@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Caden's FileProvider serves the inbox copies and the tiny sample files that "Make Caden the default"
-    opens to bring up Android's "Open with" box. Nothing else.
+    opens to bring up Android's "Open with" box, and a downloaded update for Android's installer. Nothing else.
 -->
 <paths>
     <cache-path
@@ -10,4 +10,7 @@
     <cache-path
         name="default-viewer"
         path="default-viewer/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
 </paths>

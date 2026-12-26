@@ -50,11 +50,13 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - All nine phases are built. Release builds are signed with the user's own key (Dec 18, 2026; see Phase 9
   decisions): `assembleRelease` gives `app-release.apk` and `bundleRelease` `app-release.aab` for Play.
 - **Version 1.0.1** (versionCode 2, Dec 20, 2026): the new UI. The code went to 2 so it installs over 1.0.0.
-- **Check for updates** in Settings › About (Dec 20, 2026): opens the latest GitHub release in the browser (see
-  "Check for updates" below).
+- **Check for updates** in Settings › About (Dec 20, 2026): opened the latest GitHub release in the browser. Since 1.0.4
+  it downloads and installs it (see "Check for updates" below).
 - **Version 1.0.2** (versionCode 3, Dec 25, 2026): the speed work, every phone file in the lists, and nine bug fixes (the
   next two entries and "Bug fixes" below).
 - **Version 1.0.3** (versionCode 4, Dec 26, 2026): the new app icon, a cat peeking over a page (see "App icon" below).
+- **Version 1.0.4** (versionCode 5, Dec 26, 2026): Caden downloads and installs its own updates (see "Check for updates"
+  below).
 - **Speed work (Dec 20 to 25, 2026)**, first released in 1.0.2:
   - Word, Excel, CSV, PowerPoint and EPUB files open faster: WebView starts early, the file is read while the
     scripts load, and only the sheet on show is read.
@@ -119,8 +121,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   system animator duration, so "Remove animations" makes them instant.
 - **Backups**: `allowBackup=false`, plus data-extraction rules that exclude everything. Recents will hold
   per-device file grants that are useless on another device.
-- **No INTERNET**: the manifest has `INTERNET tools:node="remove"` as a guard, so no library can merge it in.
-  The merger prints a harmless warning about it ("no other declaration present").
+- **INTERNET** is only for Check for updates (see below). Until Dec 26, 2026 the manifest removed it.
   The other merged permissions are the two for storage (see "All files on the phone") and androidx.core's internal
   `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
 - **Phase 1 stubs** (Browse, Starred, Search, Settings, type lists) have no ViewModels yet; each gets its
@@ -644,14 +645,24 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
   `toolLabel` style (Inter 12 sp semibold) and `formFieldStrong`. `ControlsVerticalPadding` stays for the sheets.
 
 ## Check for updates (Dec 2026)
-- **The browser checks, not Caden.** The spec forbids internet access ("The app must not be able to go online"),
-  so Caden can't ask a server for the newest version or download it. The user chose (over the Play Store page)
-  a row in Settings › About that opens `https://github.com/vabxsen/caden/releases/latest` in the browser, under
-  "Version", so the installed version is right above it to compare. The newest APK is downloaded there and
-  installed over the old one (same key, higher versionCode). No permission or dependency was added.
-- **Each version has to be published as a GitHub release** with its signed `app-release.apk` attached; until
-  the first one, GitHub shows an empty releases list. Every release needs a higher `versionCode`.
-- If no app can open the page, a snackbar says so (the link message the PDF viewer already uses).
+- **Caden updates itself since 1.0.4** (Dec 26, 2026). Before, the row only opened the releases page in the
+  browser, because the spec forbade internet access. The user asked for the download inside Caden and lifted that rule
+  for updates only.
+- **Going online** happens only in `data/update/UpdateRepository`, only after a tap on the row, and only to
+  `github.com`, `api.github.com` and `*.githubusercontent.com` over HTTPS (every redirect is checked). Android can't limit
+  the permission to those addresses, so this is a rule in the code. The User-Agent is just "Caden".
+- **The viewers stay offline** without the missing permission's help: `blockNetworkLoads`, every request that isn't one of
+  Caden's own pages is refused, and the pages have a strict Content-Security-Policy.
+- **Checked before installing:** the SHA-256 GitHub gives for the file, the package name, a higher versionCode and the same
+  signing key (Android 9+; on 8 Android checks the key itself). A release without that SHA-256 isn't used.
+- **Android's own installer** (`ACTION_INSTALL_PACKAGE`) asks, shows its progress and offers Open. A `PackageInstaller` session
+  would leave nothing on screen once Android closes Caden to replace it.
+- The first time, Android needs "Allow from this source" for Caden (`REQUEST_INSTALL_PACKAGES`).
+- Closing the sheet stops the download. A finished one is kept in `cacheDir/updates` until that version is installed.
+- **Each version has to be published as a GitHub release** with its signed APK attached and a tag like `v1.0.3`. Every
+  release needs a higher `versionCode`.
+- **1.0.3 and older still open the browser**, so the first version with this has to be installed by hand.
+- Tested on the Android 17 emulator with a throwaway 1.0.2 signed with the release key, updating to the real 1.0.3.
 
 ## Speed (Dec 2026)
 - **Measured on a release-like build.** A `benchmark` build type (`initWith(release)`: R8, not debuggable) is signed
@@ -870,8 +881,6 @@ An audit of the app found nine bugs. All were reproduced on the emulator, fixed,
 - **Notes in a saved copy use Helvetica**, so text outside Western European characters won't show in them.
 - **Form entries and placed signatures are lost** if Android ends Caden before a copy is saved.
 - **Cold start was timed on the emulator**; the phone is the checkpoint.
-- **Check for updates can't tell whether there is an update**: it only opens the releases page, which is up to
-  date only once each version is published there.
 - **Mark-up is PDF only**; other formats are view-only. The original file is never changed.
 - **Undo is for this session only** and doesn't cover form entries (see Step 3 of "UI direction C · Gallery").
 - **A PDF whose text starts after page 20** (and not on the page on show when Mark up opens) is taken for a scan:

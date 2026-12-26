@@ -11,7 +11,8 @@ Offline Android viewer for PDF, DOCX, XLSX, CSV and TXT (Kotlin, Jetpack Compose
   `gradlew assembleDebug` and `gradlew lint` pass, then stop and say how to test it.
 - Do not change colours, fonts, layout or the stack without asking. If the spec is unclear or
   impossible, say so and propose an option.
-- Never add the INTERNET permission, analytics or runtime CDN loads.
+- Going online is allowed since Dec 26, 2026, only for "Check for updates" (`data/update`): when the user taps it, and only to
+  GitHub over HTTPS. Nothing else may use the INTERNET permission. Never add analytics or runtime CDN loads.
 - Storage: "All files access" (`MANAGE_EXTERNAL_STORAGE`, and `READ_EXTERNAL_STORAGE` up to Android 10) is allowed since
   Dec 25, 2026, only to list the phone's files. Caden only reads with it, never through raw paths, and must keep
   working without it. Add no other storage permission.
