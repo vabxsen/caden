@@ -54,6 +54,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   "Check for updates" below).
 - **Version 1.0.2** (versionCode 3, Dec 25, 2026): the speed work, every phone file in the lists, and nine bug fixes (the
   next two entries and "Bug fixes" below).
+- **Version 1.0.3** (versionCode 4, Dec 26, 2026): the new app icon, a cat peeking over a page (see "App icon" below).
 - **Speed work (Dec 20 to 25, 2026)**, first released in 1.0.2:
   - Word, Excel, CSV, PowerPoint and EPUB files open faster: WebView starts early, the file is read while the
     scripts load, and only the sheet on show is read.
