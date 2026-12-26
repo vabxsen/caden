@@ -660,8 +660,8 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - **Checked before installing:** the SHA-256 GitHub gives for the file, the package name, a higher versionCode and the same
   signing key (Android 9+; on 8 Android checks the key itself).
 - **The version comes from where `github.com/.../releases/latest` redirects**, not from GitHub's API: the API allows 60 requests
-  an hour per internet address, shared by many phones on a mobile network, and can name the previous release for a minute
-  after a new one. The API is only asked for the SHA-256. Without its answer the signing key is the check (the APK's
+  an hour per internet address, shared by many phones on a mobile network. Both can name the previous release for a minute
+  or so after a new one (seen with 1.0.4 and 1.0.5). The API is only asked for the SHA-256. Without its answer the signing key is the check (the APK's
   signature covers the whole file), and the APK must be named `caden-<version>.apk`.
 - **Android's own installer** (`ACTION_INSTALL_PACKAGE`) asks, shows its progress and offers Open. A `PackageInstaller` session
   would leave nothing on screen once Android closes Caden to replace it.
