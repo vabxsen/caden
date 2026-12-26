@@ -21,7 +21,7 @@ class ReleaseTest {
 
     @Test
     fun readsTheReleaseAndItsApk() {
-        assertEquals(Release("1.0.3", url, 3684063, hash), parseRelease(answer()))
+        assertEquals(Release("1.0.3", url, hash), parseRelease(answer()))
     }
 
     @Test
@@ -35,6 +35,16 @@ class ReleaseTest {
         assertNull(parseRelease(answer(address = "https://example.com/caden.apk")))
         assertNull(parseRelease("""{"message":"Not Found"}"""))
         assertNull(parseRelease("<html>"))
+    }
+
+    @Test
+    fun findsTheVersionWithoutTheApi() {
+        val page = "https://github.com/vabxsen/caden/releases"
+        assertEquals("1.0.4", versionFromPage("$page/tag/v1.0.4"))
+        assertNull(versionFromPage(page))
+        assertNull(versionFromPage("$page/tag/v1.0.4/../../x"))
+        assertNull(versionFromPage("https://github.com/someone/else/releases/tag/v9.0"))
+        assertEquals(Release("1.0.3", url, null), releaseByName("1.0.3"))
     }
 
     @Test

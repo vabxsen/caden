@@ -425,10 +425,8 @@ private val FileKind.defaultLabelRes: Int
         FileKind.PDF -> R.string.default_kind_pdf
         FileKind.DOCX -> R.string.default_kind_docx
         FileKind.XLSX -> R.string.default_kind_xlsx
-        FileKind.CSV -> R.string.default_kind_csv
-        FileKind.TXT -> R.string.default_kind_txt
         // Not offered (see FileKind.defaultViewerKinds).
-        FileKind.DOC, FileKind.XLS, FileKind.PPTX, FileKind.EPUB -> typeNameRes
+        FileKind.CSV, FileKind.TXT, FileKind.DOC, FileKind.XLS, FileKind.PPTX, FileKind.EPUB -> typeNameRes
     }
 
 /** A row in About that goes somewhere: [title], an optional [detail] line under it, and [icon] at the end. */

@@ -111,7 +111,6 @@ class DefaultViewerRepository @Inject constructor(
 
     /**
      * The type a file manager on this phone gives [kind]'s files, which is the one "Always" is remembered for.
-     * CSV is `text/csv` on most phones and `text/comma-separated-values` on some.
      */
     private fun mimeType(kind: FileKind): String {
         val system = MimeTypeMap.getSingleton().getMimeTypeFromExtension(kind.extensions.first())

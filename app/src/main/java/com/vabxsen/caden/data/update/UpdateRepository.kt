@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /** Where an update is, from the tap on "Check for updates" to Android's installer. */
@@ -61,7 +60,7 @@ private class UpdateException(val reason: UpdateFailure, message: String) : Exce
  * Finds, downloads and checks Caden's newest version on GitHub, and hands it to Android's installer.
  *
  * This is the only code in Caden that goes online, and only after [start], which only the "Check for updates" button
- * calls. It sends nothing about the phone, the user or their files: two plain GET requests to GitHub.
+ * calls. It sends nothing about the phone, the user or their files: just plain GET requests to GitHub.
  */
 @Singleton
 class UpdateRepository @Inject constructor(
@@ -148,33 +147,51 @@ class UpdateRepository @Inject constructor(
     }
 
     private suspend fun run(): UpdateState {
-        val coroutine = coroutineContext
-        val text = online {
-            get(LATEST_RELEASE) { connection ->
-                connection.inputStream.use { input ->
-                    val bytes = input.readAtMost(MAX_ANSWER_BYTES)
-                        ?: throw UpdateException(UpdateFailure.GITHUB, "Answer too long")
-                    bytes.decodeToString()
-                }
-            }
-        }
-        val release = parseRelease(text) ?: throw UpdateException(UpdateFailure.GITHUB, "No release to install")
-        if (!isNewer(release.version, BuildConfig.VERSION_NAME)) return UpdateState.UpToDate
+        val version = latestVersion()
+        if (!isNewer(version, BuildConfig.VERSION_NAME)) return UpdateState.UpToDate
 
-        val file = File(folder, release.version + APK)
-        show(UpdateState.Downloading(release.version, 0, release.sizeBytes))
+        val release = details(version) ?: releaseByName(version)
+        val file = File(folder, version + APK)
+        // Only a finished, checked download has this name.
         val downloaded = try {
-            file.length() == release.sizeBytes && sha256(file) == release.sha256
+            file.exists() && (release.sha256 == null || sha256(file) == release.sha256)
         } catch (_: IOException) {
             false
         }
-        if (!downloaded) download(release, file, coroutine)
-        coroutine.ensureActive()
+        if (!downloaded) download(release, file)
+        coroutineContext.ensureActive()
         if (!isCadenUpdate(file)) {
             file.delete()
             throw UpdateException(UpdateFailure.BAD_FILE, "Not an update for this Caden")
         }
-        return UpdateState.Ready(release.version, file, startNow = true)
+        return UpdateState.Ready(version, file, startNow = true)
+    }
+
+    /** The newest version, from where GitHub's "latest release" page redirects to. */
+    private fun latestVersion(): String = online {
+        val connection = open(LATEST_PAGE)
+        try {
+            val target = if (connection.responseCode in REDIRECTS) connection.getHeaderField("Location") else null
+            target?.let(::versionFromPage) ?: throw UpdateException(UpdateFailure.GITHUB, "No release to install")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * What GitHub's API says about [version], for the SHA-256. Null if it doesn't answer (it allows 60 requests an hour
+     * per internet address, which many phones on one network can share) or still names an older release.
+     */
+    private fun details(version: String): Release? = try {
+        val text = online {
+            get(LATEST_RELEASE) { connection ->
+                connection.inputStream.use { it.readAtMost(MAX_ANSWER_BYTES) }?.decodeToString()
+            }
+        }
+        text?.let(::parseRelease)?.takeIf { it.version == version }
+    } catch (e: UpdateException) {
+        Log.i(TAG, "No checksum from GitHub's API: ${e.message}")
+        null
     }
 
     private suspend fun show(state: UpdateState) {
@@ -183,13 +200,17 @@ class UpdateRepository @Inject constructor(
         _state.value = state
     }
 
-    private suspend fun download(release: Release, file: File, coroutine: CoroutineContext) {
+    private suspend fun download(release: Release, file: File) {
+        val coroutine = coroutineContext
         folder.deleteRecursively()
         if (!folder.mkdirs()) throw UpdateException(UpdateFailure.STORAGE, "No cache folder")
         val part = File(folder, PART)
         val digest = MessageDigest.getInstance("SHA-256")
         online {
             get(release.url) { connection ->
+                val total = connection.contentLengthLong
+                if (total !in 1..MAX_APK_BYTES) throw UpdateException(UpdateFailure.GITHUB, "Size $total")
+                show(UpdateState.Downloading(release.version, 0, total))
                 connection.inputStream.use { input ->
                     storing { part.outputStream() }.use { output ->
                         val buffer = ByteArray(BUFFER_BYTES)
@@ -200,32 +221,33 @@ class UpdateRepository @Inject constructor(
                             coroutine.ensureActive()
                             if (read < 0) break
                             done += read
-                            if (done > release.sizeBytes) {
+                            if (done > total) {
                                 throw UpdateException(UpdateFailure.BAD_FILE, "Longer than announced")
                             }
                             storing { output.write(buffer, 0, read) }
                             digest.update(buffer, 0, read)
                             // About a hundred steps, however fast it goes.
-                            if (done - shown >= release.sizeBytes / PROGRESS_STEPS || done == release.sizeBytes) {
+                            if (done - shown >= total / PROGRESS_STEPS || done == total) {
                                 shown = done
-                                _state.compareAndSetDownloading(release, done)
+                                _state.moveOn(done)
                             }
                         }
-                        if (done < release.sizeBytes) throw IOException("Connection closed early")
+                        if (done < total) throw IOException("Connection closed early")
                     }
                 }
             }
         }
-        if (digest.digest().toHex() != release.sha256 || !part.renameTo(file)) {
+        val matches = release.sha256 == null || digest.digest().toHex() == release.sha256
+        if (!matches || !part.renameTo(file)) {
             part.delete()
             throw UpdateException(UpdateFailure.BAD_FILE, "Checksum doesn't match")
         }
     }
 
     /** Only moves the bar on while a download is showing, so a cancelled one can't come back. */
-    private fun MutableStateFlow<UpdateState>.compareAndSetDownloading(release: Release, done: Long) {
+    private fun MutableStateFlow<UpdateState>.moveOn(done: Long) {
         val now = value
-        if (now is UpdateState.Downloading) compareAndSet(now, now.copy(doneBytes = done, totalBytes = release.sizeBytes))
+        if (now is UpdateState.Downloading) compareAndSet(now, now.copy(doneBytes = done))
     }
 
     /** Runs file code, so a full phone isn't taken for a lost connection. */
@@ -249,19 +271,25 @@ class UpdateRepository @Inject constructor(
         }
     }
 
+    /** Gets a connection to GitHub ready, without following redirects. */
+    private fun open(address: String): HttpURLConnection {
+        if (!isGitHubAddress(address)) throw UpdateException(UpdateFailure.GITHUB, "Address outside GitHub")
+        return (URL(address).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            useCaches = false
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            // Android's own User-Agent names the phone model.
+            setRequestProperty("User-Agent", "Caden")
+        }
+    }
+
     /** A GET that follows redirects itself, so that every hop is checked to be GitHub over HTTPS. */
     private inline fun <T> get(address: String, read: (HttpURLConnection) -> T): T {
         var next = address
         repeat(MAX_HOPS) {
-            if (!isGitHubAddress(next)) throw UpdateException(UpdateFailure.GITHUB, "Address outside GitHub")
-            val connection = URL(next).openConnection() as HttpURLConnection
+            val connection = open(next)
             try {
-                connection.instanceFollowRedirects = false
-                connection.useCaches = false
-                connection.connectTimeout = TIMEOUT_MS
-                connection.readTimeout = TIMEOUT_MS
-                // Android's own User-Agent names the phone model.
-                connection.setRequestProperty("User-Agent", "Caden")
                 when (val code = connection.responseCode) {
                     HttpURLConnection.HTTP_OK -> return read(connection)
                     in REDIRECTS -> next = URL(URL(next), connection.getHeaderField("Location").orEmpty()).toString()

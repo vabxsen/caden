@@ -71,10 +71,10 @@ enum class FileKind(val mimeTypes: List<String>, val extensions: List<String>) {
         val tileKinds: List<FileKind> = listOf(PDF, DOCX, XLSX)
 
         /**
-         * Kinds offered in Settings, "Make Caden the default viewer": the ones Caden can write a small sample of
-         * that other apps also open.
+         * Kinds offered in Settings, "Make Caden the default viewer". Only the main three: Android shows its "Open
+         * with" box once or twice for every kind.
          */
-        val defaultViewerKinds: List<FileKind> = listOf(PDF, DOCX, XLSX, CSV, TXT)
+        val defaultViewerKinds: List<FileKind> = listOf(PDF, DOCX, XLSX)
 
         fun fromNameOrNull(name: String): FileKind? = entries.firstOrNull { it.name == name }
     }

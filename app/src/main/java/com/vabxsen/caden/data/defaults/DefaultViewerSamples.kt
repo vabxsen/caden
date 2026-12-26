@@ -9,7 +9,7 @@ import java.util.zip.ZipOutputStream
  * Tiny sample files for "Make Caden the default". Android only shows its "Open with" box (with "Always") when a
  * real file is opened, so Settings opens one of these. Caden closes it straight away; if the user picks another
  * app instead, that app shows a short note rather than an error. PDFs are drawn by the repository, which needs
- * Android's graphics; everything else is plain bytes so it can be unit-tested.
+ * Android's graphics; the other two are plain bytes so it can be unit-tested.
  */
 internal object DefaultViewerSamples {
 
@@ -20,12 +20,11 @@ internal object DefaultViewerSamples {
 
     /** The sample for every type except PDF. */
     fun bytes(kind: FileKind, text: String): ByteArray = when (kind) {
-        FileKind.TXT -> "$text\n".toByteArray(Charsets.UTF_8)
-        FileKind.CSV -> "\"${text.replace("\"", "\"\"")}\"\n".toByteArray(Charsets.UTF_8)
         FileKind.DOCX -> word(text)
         FileKind.XLSX -> sheet(text)
         FileKind.PDF -> error("PDF samples are drawn by DefaultViewerRepository")
-        FileKind.DOC, FileKind.XLS, FileKind.PPTX, FileKind.EPUB -> error("$kind is not in FileKind.defaultViewerKinds")
+        FileKind.CSV, FileKind.TXT, FileKind.DOC, FileKind.XLS, FileKind.PPTX, FileKind.EPUB ->
+            error("$kind is not in FileKind.defaultViewerKinds")
     }
 
     /** The smallest Word file: one paragraph. */

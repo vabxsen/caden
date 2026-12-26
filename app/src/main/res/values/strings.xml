@@ -141,11 +141,9 @@
     <string name="default_kind_pdf">PDF files</string>
     <string name="default_kind_docx">Word files</string>
     <string name="default_kind_xlsx">Excel files</string>
-    <string name="default_kind_csv">CSV files</string>
-    <string name="default_kind_txt">Text files</string>
     <string name="default_status_ask">Asks every time</string>
     <string name="default_make">Make Caden the default</string>
-    <string name="default_help">Android shows its Open with box for each type. Choose Caden, then Always.</string>
+    <string name="default_help">Android asks once or twice for each type. Choose Caden each time, and Always when it\'s offered.</string>
     <string name="default_all_set">Caden opens all of these when you open a file from another app.</string>
     <string name="default_other_body">%1$s opens these now. Only %1$s can give this up: in its settings, tap Open by default and clear its default preferences. Then come back here.</string>
     <string name="default_stuck_body">Android keeps offering %1$s first and only lets you choose Always for %1$s. To reset that, choose %1$s and Always once. Caden then shows you how to clear it, and Android will offer Caden.</string>

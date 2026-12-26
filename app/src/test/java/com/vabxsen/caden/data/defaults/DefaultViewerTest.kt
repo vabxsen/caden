@@ -58,9 +58,8 @@ class DefaultViewerTest {
     }
 
     @Test
-    fun textSamples() {
-        assertEquals("Hi\n", DefaultViewerSamples.bytes(FileKind.TXT, "Hi").toString(Charsets.UTF_8))
-        assertEquals("\"Say \"\"hi\"\", Caden\"\n", DefaultViewerSamples.bytes(FileKind.CSV, "Say \"hi\", Caden").toString(Charsets.UTF_8))
+    fun onlyPdfWordAndExcelAreOffered() {
+        assertEquals(listOf(FileKind.PDF, FileKind.DOCX, FileKind.XLSX), FileKind.defaultViewerKinds)
         assertEquals("caden-sample.xlsx", DefaultViewerSamples.fileName(FileKind.XLSX))
     }
 

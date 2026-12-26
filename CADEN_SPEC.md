@@ -170,7 +170,7 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 
 **5. Settings**
 
-- Default viewer per type, and Make Caden the default.
+- Default viewer for PDF, Word and Excel, and Make Caden the default.
 - Theme: System / Dark / Light (Light by default).
 - Default PDF page mode: Normal / Dark page.
 - PDF scroll direction: Vertical / Horizontal (page by page).

@@ -57,6 +57,8 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Version 1.0.3** (versionCode 4, Dec 26, 2026): the new app icon, a cat peeking over a page (see "App icon" below).
 - **Version 1.0.4** (versionCode 5, Dec 26, 2026): Caden downloads and installs its own updates (see "Check for updates"
   below).
+- **Version 1.0.5** (versionCode 6, Dec 26, 2026): update checks no longer depend on GitHub's API limit, and "Make Caden the
+  default" covers PDF, Word and Excel only.
 - **Speed work (Dec 20 to 25, 2026)**, first released in 1.0.2:
   - Word, Excel, CSV, PowerPoint and EPUB files open faster: WebView starts early, the file is read while the
     scripts load, and only the sheet on show is read.
@@ -280,16 +282,19 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Android has no API for an app to make itself the default** for a file type (RoleManager covers browser,
   phone, SMS, home and assistant only, and "Default apps" in system settings has no document entry). The only
   way is Android's own "Open with" box, where the user picks an app and "Always". So Settings shows, per type
-  (PDF, Word, Excel, CSV, text), which app opens it now ("Caden", "Asks every time" or the other app's name),
+  (PDF, Word, Excel), which app opens it now ("Caden", "Asks every time" or the other app's name),
   and "Make Caden the default" brings up that box for each type still asking, one after another.
+- **Only PDF, Word (.docx) and Excel (.xlsx) since Dec 26, 2026**, at the user's request: with CSV and text too, Android could
+  show up to ten boxes (each type once or twice, see "stuck" below). Now it is three to six. CSV, text and the other types
+  still open in Caden from "Open with".
 - **Bringing up the box needs a real file**, so Caden writes a tiny sample of the type to
-  `cacheDir/default-viewer/` (a one-page PDF drawn with `PdfDocument`, a minimal .docx/.xlsx zip, a line of text
-  or CSV saying it is a setup sample) and opens it through the existing FileProvider (new `default-viewer` path).
+  `cacheDir/default-viewer/` (a one-page PDF drawn with `PdfDocument`, or a minimal .docx/.xlsx zip,
+  saying it is a setup sample) and opens it through the existing FileProvider (new `default-viewer` path).
   When Caden is picked, `ViewerActivity` sees the sample URI and closes at once, so nothing shows and nothing
   reaches Recents. If the user picks another app, it shows the short note.
 - **Which type is asked about**: the MIME type this phone's `MimeTypeMap` gives the extension, as long as Caden
-  supports it (CSV is `text/csv` on most phones). "Always" is remembered per MIME type, so files another app
-  labels `text/comma-separated-values` or `application/octet-stream` may still ask.
+  supports it. "Always" is remembered per MIME type, so files another app labels `application/octet-stream` may still
+  ask, as may old .doc and .xls files.
 - **Seeing other apps** needs a `<queries>` entry for VIEW of each of Caden's MIME types (Android 11 package
   visibility). It is not a permission and does not list all installed apps.
 - **Another app already the default**: only that app's "App info", "Open by default", "Clear default
@@ -405,8 +410,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   weighs each chapter file by its size, so it moves at roughly reading speed.
 - **The book frame is fixed to the screen** (`#book { position: fixed }`): found on the emulator, the page
   around it has no height of its own, so an absolute frame came out 0 px tall and the book was blank.
-- **Settings > Default viewer** still lists the five original types; the new types have no sample file for the
-  check yet.
+- **Settings > Default viewer** lists PDF, Word and Excel only (see "Default viewer").
 - **Spec**: the edge-case table said .doc, .xls and .pptx were unsupported; Phase 6 supersedes that, so the row
   now reads ".ppt and others".
 
@@ -654,7 +658,11 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - **The viewers stay offline** without the missing permission's help: `blockNetworkLoads`, every request that isn't one of
   Caden's own pages is refused, and the pages have a strict Content-Security-Policy.
 - **Checked before installing:** the SHA-256 GitHub gives for the file, the package name, a higher versionCode and the same
-  signing key (Android 9+; on 8 Android checks the key itself). A release without that SHA-256 isn't used.
+  signing key (Android 9+; on 8 Android checks the key itself).
+- **The version comes from where `github.com/.../releases/latest` redirects**, not from GitHub's API: the API allows 60 requests
+  an hour per internet address, shared by many phones on a mobile network, and can name the previous release for a minute
+  after a new one. The API is only asked for the SHA-256. Without its answer the signing key is the check (the APK's
+  signature covers the whole file), and the APK must be named `caden-<version>.apk`.
 - **Android's own installer** (`ACTION_INSTALL_PACKAGE`) asks, shows its progress and offers Open. A `PackageInstaller` session
   would leave nothing on screen once Android closes Caden to replace it.
 - The first time, Android needs "Allow from this source" for Caden (`REQUEST_INSTALL_PACKAGES`).
@@ -662,7 +670,8 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - **Each version has to be published as a GitHub release** with its signed APK attached and a tag like `v1.0.3`. Every
   release needs a higher `versionCode`.
 - **1.0.3 and older still open the browser**, so the first version with this has to be installed by hand.
-- Tested on the Android 17 emulator with a throwaway 1.0.2 signed with the release key, updating to the real 1.0.3.
+- Tested on the Android 17 emulator with a throwaway 1.0.2 signed with the release key, updating to the real 1.0.3. The version
+  lookup without the API was tested the same way against 1.0.4, up to the installer (released in 1.0.5).
 
 ## Speed (Dec 2026)
 - **Measured on a release-like build.** A `benchmark` build type (`initWith(release)`: R8, not debuggable) is signed

@@ -7,8 +7,26 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** A published version of Caden: its number, and where its APK is, how big it is and its SHA-256 (lower-case hex). */
-data class Release(val version: String, val url: String, val sizeBytes: Long, val sha256: String)
+/**
+ * A published version of Caden: its number, where its APK is, and its SHA-256 (lower-case hex), or null if GitHub's API
+ * didn't answer. The signing key is checked either way.
+ */
+data class Release(val version: String, val url: String, val sha256: String?)
+
+private const val REPOSITORY = "https://github.com/vabxsen/caden"
+
+/** Redirects to the newest release's page. Unlike GitHub's API it has no hourly limit per internet address. */
+internal const val LATEST_PAGE = "$REPOSITORY/releases/latest"
+
+/** The version in the address [LATEST_PAGE] redirects to (".../releases/tag/v1.0.4"). Null if it isn't one. */
+internal fun versionFromPage(address: String): String? {
+    val prefix = "$REPOSITORY/releases/tag/v"
+    return address.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf(versionPattern::matches)
+}
+
+/** The release as Caden always publishes it: "caden-1.0.4.apk" under the tag "v1.0.4". */
+internal fun releaseByName(version: String) =
+    Release(version, "$REPOSITORY/releases/download/v$version/caden-$version.apk", sha256 = null)
 
 @Serializable
 private class GitHubRelease(@SerialName("tag_name") val tag: String, val assets: List<GitHubAsset> = emptyList())
@@ -44,7 +62,7 @@ internal fun parseRelease(text: String): Release? {
     val sha256 = apk.digest?.lowercase()?.takeIf { it.startsWith(DIGEST_PREFIX) }?.removePrefix(DIGEST_PREFIX)
         ?.takeIf(sha256Pattern::matches) ?: return null
     if (apk.size !in 1..MAX_APK_BYTES || !isGitHubAddress(apk.url)) return null
-    return Release(version, apk.url, apk.size, sha256)
+    return Release(version, apk.url, sha256)
 }
 
 /** Whether [version] is newer than [installed], number by number ("1.0.10" is newer than "1.0.9"). */
