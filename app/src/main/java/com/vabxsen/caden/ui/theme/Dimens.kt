@@ -59,6 +59,8 @@ object CadenDimens {
     val FabEdgeOffset = 20.dp
     val FabBottomOffset = 28.dp
     val FabElevation = 6.dp
+    /** Material's own space beside a menu item's text, for the heading inside the Open file menu. */
+    val MenuItemPadding = 12.dp
     /** The least space between the Open file button and the system navigation bar. */
     val FabNavBarGap = 8.dp
     /** Space between a snackbar and the Open file button under it. */
@@ -222,6 +224,17 @@ object CadenDimens {
     val UpdateRingStroke = 6.dp
     val UpdateIcon = 96.dp
 
+    // Making a PDF
+    /** A page in the grid: at least this wide, so three across on a phone. */
+    val MakePageMinWidth = 96.dp
+    /** Width to height of upright A4 paper. */
+    const val A4_RATIO = 210f / 297f
+    /** Dragging a page past the edge scrolls the grid by up to this much a frame. */
+    val MakeDragScrollStep = 12.dp
+    /** Cropping: the frame, and the dot on each corner (its touch area is [MinTouchTarget]). */
+    val CropLine = 2.dp
+    val CropHandle = 20.dp
+
     // Browse
     val FolderIcon = 22.dp
 }
@@ -248,6 +261,9 @@ object CadenMotion {
     const val BREATHE_MS = 900
     const val BREATHE_SCALE = 0.92f
     const val PRESSED_SCALE = 0.97f
+
+    /** Making a PDF: a page picked up to be moved is drawn a little larger. */
+    const val LIFTED_SCALE = 1.05f
 
     /** Material "standard" easing curve. */
     val StandardEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)

@@ -70,6 +70,9 @@ data class CadenColors(
     /** The same, stronger, while the Mark up panel's Fill form tool is chosen. */
     val formFieldStrong: Color get() = CadenDarkPalette.word.copy(alpha = 0.32f)
 
+    /** Over the part of a picture that cropping leaves out. The same in both themes, like the picture. */
+    val cropShade: Color get() = CadenDarkPalette.background.copy(alpha = 0.6f)
+
     /**
      * "Dark page" is a reading mode, not part of the app's look: its page and ink keep the dark set's colours
      * in both themes.

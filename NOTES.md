@@ -59,6 +59,9 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   below).
 - **Version 1.0.5** (versionCode 6, Dec 26, 2026): update checks no longer depend on GitHub's API limit, and "Make Caden the
   default" covers PDF, Word and Excel only.
+- **Phase 10 (Making PDFs from photos and the camera, Dec 31, 2026): built**, first released in 1.0.6.
+  See "Making a PDF" below. Its checkpoint on a real phone is still to run.
+- **Version 1.0.6** (versionCode 7, Dec 31, 2026): PDFs from photos and the camera.
 - **Speed work (Dec 20 to 25, 2026)**, first released in 1.0.2:
   - Word, Excel, CSV, PowerPoint and EPUB files open faster: WebView starts early, the file is read while the
     scripts load, and only the sheet on show is read.
@@ -826,7 +829,39 @@ An audit of the app found nine bugs. All were reproduced on the emulator, fixed,
   their cells.
 - **Checks**: `testDebugUnitTest` (179 tests), `assembleDebug` and `lint` pass.
 
+## Making a PDF (Dec 2026)
+Asked for by the user, who chose photos and the camera as the only sources, and the Open file menu as the place.
+- **Own PDF writer** (`ImagePdfWriter`): Android's `PdfDocument` can store photos uncompressed, which makes very large
+  files. Caden puts the JPEGs into the PDF as they are, one page at a time.
+- **No Google scanner**: it needs Play services and downloads parts.
+- **Working copies**: each picture is copied into `cacheDir/pdf-draft/<id>/` at once, because access to a picked photo can
+  end. The copy is upright, at most 3600 px, JPEG quality 92, on white if see-through, without photo details. It is
+  larger than a finished page (2400 px, quality 85), so a cropped page stays sharp.
+- **Edits are applied only when saving.** A page's crop is kept for the unturned picture; `Crop.turned` converts it for the
+  screen.
+- **Android may close Caden while the camera is open**, so the pages, the edits and the camera's file name are in
+  `SavedStateHandle`, and `onCleared` deletes nothing. The pages are read back before anything else: the camera's or save
+  screen's answer comes at once, and used to find no pages, which threw the draft away. Drafts go when the PDF is saved or discarded, when a new one is
+  started, or at app start once they are a day old.
+- **The camera needs no permission**: the phone's camera app takes the picture and may write only to the one file it is
+  given (`pdf-draft` in `file_paths.xml`).
+- **Dragging pages** (`ReorderState`) reads touches before the grid does; otherwise a quick move right after the hold
+  scrolled the grid instead. It scrolls the grid with `dispatchRawDelta`, because moving the first page ends a
+  `scrollBy`.
+- **Checks**, on the Android 17 emulator:
+  - 196 unit tests pass (new: page layout, crop, order, the PDF writer), and so do `assembleDebug`, `assembleRelease` and
+    `lint` (the 4 known version warnings).
+  - 7 tests on the device: turned, see-through and damaged pictures, and a finished PDF read back with Android's own PDF
+    reader.
+  - By hand: both sources, Caden closed by Android while the camera or save screen was open, moving, rotating, cropping, removing and
+    discarding, cancelling at each step, the page limit, dark theme, 200% text and landscape. The photo and camera
+    routes were also run in the release build.
+  - 50 large photos took 11 s to add and 5 s to save, and made a 25 MB PDF. Memory stayed level.
+  - The permissions are the same as in 1.0.5.
+
 ## Known limitations (to fill in as phases land)
+- **Making a PDF**: no paper-edge detection or straightening, so photograph paper from straight above. Cropping can't be
+  done with a screen reader. The Android 8 way of reading pictures was only tested on Android 17. Pages are always A4.
 - **Marking up in landscape with Horizontal scroll** fits the whole page above the panel, so it starts small: pinch or
   double-tap to zoom in.
 - **A PDF page over about 230 times as tall as it is wide** is drawn squeezed.

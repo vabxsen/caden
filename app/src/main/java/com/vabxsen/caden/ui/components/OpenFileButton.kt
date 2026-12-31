@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,10 +39,11 @@ import com.vabxsen.caden.ui.theme.CadenTheme
 
 /**
  * Home's "Open file" button, in ink at the bottom-right. It opens a menu: Any file, then the places the system
- * picker can start in (Downloads, WhatsApp, Telegram, Drive). [onOpen] gets null for Any file.
+ * picker can start in (Downloads, WhatsApp, Telegram, Drive), then Make a PDF. [onOpen] gets null for Any file;
+ * [onMakePdf] gets true for With the camera.
  */
 @Composable
-fun OpenFileButton(onOpen: (Source?) -> Unit, modifier: Modifier = Modifier) {
+fun OpenFileButton(onOpen: (Source?) -> Unit, onMakePdf: (camera: Boolean) -> Unit, modifier: Modifier = Modifier) {
     val colors = CadenTheme.colors
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -79,6 +81,22 @@ fun OpenFileButton(onOpen: (Source?) -> Unit, modifier: Modifier = Modifier) {
                     expanded = false
                     onOpen(source)
                 }
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = CadenDimens.LabelGap),
+                color = colors.border,
+            )
+            SectionLabel(
+                text = stringResource(R.string.make_a_pdf),
+                modifier = Modifier.padding(horizontal = CadenDimens.MenuItemPadding, vertical = CadenDimens.LabelGap),
+            )
+            OpenFileItem(R.string.make_from_photos) {
+                expanded = false
+                onMakePdf(false)
+            }
+            OpenFileItem(R.string.make_with_camera) {
+                expanded = false
+                onMakePdf(true)
             }
         }
     }

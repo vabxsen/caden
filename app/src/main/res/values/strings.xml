@@ -38,6 +38,43 @@
     <string name="file_detail_with_size">%1$s · %2$s</string>
     <string name="time_just_now">Just now</string>
 
+    <!-- Making a PDF from pictures -->
+    <string name="make_a_pdf">Make a PDF</string>
+    <string name="make_from_photos">From photos</string>
+    <string name="make_with_camera">With the camera</string>
+    <string name="make_title">New PDF</string>
+    <string name="make_empty">Add a photo to start</string>
+    <string name="make_hint">Tap a page to edit it. Hold and drag to move it.</string>
+    <string name="make_hint_one">Tap the page to edit it.</string>
+    <string name="make_add_photos">Add photos</string>
+    <string name="make_take_photo">Take photo</string>
+    <string name="make_save">Save PDF</string>
+    <!-- The new file's suggested name, with the date: "Photos 2026-12-31.pdf" -->
+    <string name="make_file_name">Photos %1$s.pdf</string>
+    <string name="make_adding">Adding photo %1$d of %2$d</string>
+    <string name="make_saving">Making page %1$d of %2$d</string>
+    <string name="make_page_of">Page %1$d of %2$d</string>
+    <!-- Screen readers: what tapping a page does -->
+    <string name="make_edit">Edit</string>
+    <string name="make_rotate">Rotate</string>
+    <string name="make_crop">Crop</string>
+    <string name="make_crop_hint">Drag the corners around the part to keep</string>
+    <string name="make_crop_done">Crop</string>
+    <string name="make_move_earlier">Move earlier</string>
+    <string name="make_move_later">Move later</string>
+    <string name="make_removed">Page removed</string>
+    <string name="make_discard_title">Discard this PDF?</string>
+    <string name="make_discard_body">It hasn\'t been saved. Your photos stay where they are, but pictures taken here are deleted.</string>
+    <string name="make_discard_keep">Keep editing</string>
+    <plurals name="make_unreadable">
+        <item quantity="one">%1$d photo couldn\'t be read</item>
+        <item quantity="other">%1$d photos couldn\'t be read</item>
+    </plurals>
+    <string name="make_limit">Page limit for one PDF: %1$d</string>
+    <string name="make_storage_full">There isn\'t enough free space on this phone</string>
+    <string name="make_no_camera">No camera app found on this phone</string>
+    <string name="make_save_failed">The PDF couldn\'t be saved. Check that there\'s enough free space.</string>
+
     <!-- Type lists -->
     <string name="type_list_empty_pdf">PDFs you open show up here</string>
     <string name="type_list_empty_word">Word documents you open show up here</string>

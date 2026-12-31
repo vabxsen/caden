@@ -106,6 +106,8 @@ internal class PanelTileSpec(
     val onClick: () -> Unit,
     val on: Boolean = false,
     val role: TileRole = TileRole.ACTION,
+    /** An [TileRole.ACTION] tile that can't be used now stays in its place, greyed out. */
+    val enabled: Boolean = true,
 )
 
 /**
@@ -153,12 +155,16 @@ private fun PanelTile(tile: PanelTileSpec, modifier: Modifier = Modifier) {
         label = "tileFill",
     )
     val ink by animateColorAsState(
-        targetValue = if (tile.on) colors.onInk else colors.textPrimary,
+        targetValue = when {
+            tile.on -> colors.onInk
+            tile.enabled -> colors.textPrimary
+            else -> colors.borderDashed
+        },
         animationSpec = tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing),
         label = "tileInk",
     )
     val interaction = when (tile.role) {
-        TileRole.ACTION -> Modifier.clickable(role = Role.Button, onClick = tile.onClick)
+        TileRole.ACTION -> Modifier.clickable(enabled = tile.enabled, role = Role.Button, onClick = tile.onClick)
         TileRole.TOGGLE -> Modifier.toggleable(value = tile.on, role = Role.Switch, onValueChange = { tile.onClick() })
         TileRole.CHOICE -> Modifier.selectable(selected = tile.on, role = Role.RadioButton, onClick = tile.onClick)
     }

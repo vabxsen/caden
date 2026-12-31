@@ -16,6 +16,10 @@ data object SettingsRoute
 @Serializable
 data object LicencesRoute
 
+/** Making a PDF from pictures, starting with the camera or else the photo picker. */
+@Serializable
+data class MakePdfRoute(val camera: Boolean)
+
 /** A type list; [kind] is a `FileKind` name (PDF, DOCX or XLSX). */
 @Serializable
 data class TypeListRoute(val kind: String)

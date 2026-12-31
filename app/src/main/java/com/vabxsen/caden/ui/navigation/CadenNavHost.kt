@@ -42,6 +42,7 @@ import com.vabxsen.caden.ui.components.rememberDocumentPicker
 import com.vabxsen.caden.ui.components.showReplacing
 import com.vabxsen.caden.ui.home.HomeScreen
 import com.vabxsen.caden.ui.library.LibraryFileUi
+import com.vabxsen.caden.ui.make.MakePdfScreen
 import com.vabxsen.caden.ui.search.SearchScreen
 import com.vabxsen.caden.ui.settings.LicencesScreen
 import com.vabxsen.caden.ui.settings.SettingsScreen
@@ -98,6 +99,7 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
                         entry.ifResumed { navController.navigate(TypeListRoute(kind.name)) }
                     },
                     onOpenFile = { source -> picker.open(FileKind.allMimeTypes, source?.initialUri()) },
+                    onMakePdf = { camera -> entry.ifResumed { navController.navigate(MakePdfRoute(camera)) } },
                     onOpen = openLibraryFile,
                     onOpenFolder = { folder ->
                         entry.ifResumed { navController.navigate(FolderRoute(folder.treeUri, folder.displayName)) }
@@ -138,6 +140,16 @@ fun CadenNavHost(modifier: Modifier = Modifier) {
                     onBack = { entry.ifResumed { navController.popBackStack() } },
                     onOpenLicences = { entry.ifResumed { navController.navigate(LicencesRoute) } },
                     onMessage = showMessage,
+                )
+            }
+            composable<MakePdfRoute> {
+                MakePdfScreen(
+                    // Not only while resumed: the picker or camera may just be closing.
+                    onClose = { navController.popBackStack<MakePdfRoute>(inclusive = true) },
+                    onSaved = { uri ->
+                        navController.popBackStack<MakePdfRoute>(inclusive = true)
+                        ViewerIntents.open(context, uri, kind = FileKind.PDF)
+                    },
                 )
             }
             composable<LicencesRoute> { entry ->

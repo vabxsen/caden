@@ -26,6 +26,7 @@ Word, Excel and PowerPoint files look close to the originals, but not identical.
 - **Picks up where you left off**, with recent and starred files on the home screen.
 - **PDF reading:** zoom, page thumbnails, jump to a page, a dark page mode, and two pages side by side.
 - **PDF mark-up:** highlight, add notes, fill in forms and sign. Changes are saved as a new copy, so your original is never changed.
+- **Make a PDF** from your photos or the camera: put the pages in order, rotate and crop them. Photo details such as location stay out of the PDF.
 - **Search** inside PDFs, Office files and text.
 - **Print**, or save as PDF, through Android's own print screen.
 - **Light and dark themes.**

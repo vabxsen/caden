@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Caden's FileProvider serves the inbox copies and the tiny sample files that "Make Caden the default"
-    opens to bring up Android's "Open with" box, and a downloaded update for Android's installer. Nothing else.
+    opens to bring up Android's "Open with" box, a downloaded update for Android's installer, and the one
+    file the camera app writes when a page is photographed for a new PDF. Nothing else.
 -->
 <paths>
     <cache-path
@@ -13,4 +14,7 @@
     <cache-path
         name="updates"
         path="updates/" />
+    <cache-path
+        name="pdf-draft"
+        path="pdf-draft/" />
 </paths>

@@ -66,6 +66,7 @@ import com.vabxsen.caden.ui.theme.CadenTheme
 fun HomeScreen(
     onOpenKind: (FileKind) -> Unit,
     onOpenFile: (Source?) -> Unit,
+    onMakePdf: (camera: Boolean) -> Unit,
     onOpen: (LibraryFileUi) -> Unit,
     onOpenFolder: (GrantedFolder) -> Unit,
     onSearch: () -> Unit,
@@ -116,6 +117,7 @@ fun HomeScreen(
         }
         OpenFileButton(
             onOpen = onOpenFile,
+            onMakePdf = onMakePdf,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(horizontalSafe)

@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.vabxsen.caden.data.make.PdfDraftRepository
 import com.vabxsen.caden.data.settings.SettingsRepository
 import com.vabxsen.caden.data.thumbs.ThumbnailRepository
 import com.vabxsen.caden.ui.library.LocalThumbnails
@@ -16,6 +18,7 @@ import com.vabxsen.caden.ui.theme.holdFirstFrameUntil
 import com.vabxsen.caden.ui.theme.isNightModeActive
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -25,6 +28,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var thumbnails: ThumbnailRepository
+
+    @Inject
+    lateinit var pdfDrafts: PdfDraftRepository
 
     private var themeShown = false
 
@@ -41,5 +47,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         holdFirstFrameUntil { themeShown }
+        if (savedInstanceState == null) lifecycleScope.launch { pdfDrafts.clearOld() }
     }
 }

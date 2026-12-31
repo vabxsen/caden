@@ -24,9 +24,10 @@ What Caden must do:
 - Show PDFs page by page with smooth scrolling, pinch zoom, page jump, thumbnails and a dark page mode.
 - Show Word documents as readable pages and Excel files as scrollable tables with sheet tabs.
 - Remember recent files, starred files and the last page read in each PDF.
+- Make a PDF from photos and camera pictures (added Dec 31, 2026).
 - Work with no internet at all, except to update itself when asked. Never upload or send a file anywhere.
 
-Out of scope for v1: editing the text of documents, cloud sync, accounts, ads and analytics. (Annotations, forms, signing and more formats were added on Dec 13, 2026: see "Added features".)
+Out of scope for v1: editing the text of documents, cloud sync, accounts, ads and analytics. (Annotations, forms, signing and more formats were added on Dec 13, 2026: see "Added features". Making PDFs from pictures was added on Dec 31, 2026: see "Making a PDF".)
 
 Working rules for you:
 
@@ -71,11 +72,13 @@ com.vabxsen.caden
 ├── ui/browse         Category and folder lists
 ├── ui/starred
 ├── ui/settings
+├── ui/make           New PDF and page editor screens
 ├── viewer/pdf        PdfRenderer viewer
 ├── viewer/office     WebView viewer for docx/xlsx/csv
 ├── viewer/text       Plain text viewer
 ├── data/db           Room entities, DAOs
 ├── data/files        URI helpers, file type detection
+├── data/make         Pictures to PDF
 └── data/settings     DataStore
 ```
 
@@ -102,7 +105,7 @@ Caden opens in a light theme, with bold colour-coded tiles for each file type an
 | `paper` / `paperHeader` / `paperGrid` | `#FFFFFF` / `#E3E7EF` / `#DCDFE6` | same | Preview cards, sheet grids |
 
 - Type tiles, type badges and highlights use the dark column's bright type colours in **both** themes, with their dark on-colours: `onPdf #17100D`, `onWord #0C1222`, `onExcel #08170F`, `onPowerpoint #1A1306`, `onEpub #150E24`.
-- "Ink" means a `textPrimary` fill with `background` text: the chosen tab, the Open file button, Save copy and the chosen Mark up tool.
+- "Ink" means a `textPrimary` fill with `background` text: the chosen tab, the Open file button, Save copy, Save PDF and the chosen Mark up tool.
 
 **Typography**
 
@@ -121,6 +124,7 @@ Caden opens in a light theme, with bold colour-coded tiles for each file type an
   - Progress: a 4 dp bar along the foot of the preview, in the type colour, when the page or percentage is known.
 - **Open file button**: a 56 dp ink pill, 20 dp radius, 6 dp elevation, a 20 dp plus icon and "Open file". It sits 20 dp from the right edge and 28 dp above the bottom, or 8 dp above the system navigation bar when that is taller.
 - **Viewer panel** (PDF and EPUB controls, Mark up, signature placement): `surface`, 28 dp top corners, 8 dp elevation, 16 dp vertical padding, 12 dp between rows. Buttons are labelled tiles at least 56 dp wide and 64 dp tall, 8 dp apart, 18 dp radius (as the type tiles), with a 22 dp icon over an Inter 12 sp semibold label; a chosen or switched-on tile is ink. Tiles wrap onto more rows when they don't fit (large text). Panel buttons are 48 dp tall.
+- **New PDF pages**: columns at least 96 dp wide (three on a phone), each an A4 sheet on `paper` with its number under it. A page being dragged is drawn at 1.05. Cropping: a 2 dp `accent` frame with a 20 dp dot on each corner (44 dp touch areas), and what is left out under 60% of the dark `background`.
 - **Rows** (folders, folder contents, search results): 60 dp tall, a 10 × 40 dp rounded colour bar in the type colour, then name and metadata.
 - Icon buttons: 44 × 44 dp minimum, 14 dp radius, `surface` background.
 - Every touch target at least 44 dp. Text contrast at least 4.5:1.
@@ -143,7 +147,7 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 
 - Header row: wordmark `caden.` on the left. On the right, a Search icon button and a Settings icon button.
 - Tabs: **Recent**, **Starred**, **Folders**. The chosen tab survives rotation, each tab keeps its scroll position, and Back on Starred or Folders returns to Recent.
-- **Open file** button, bottom-right on every tab. Its menu: Any file, Downloads, WhatsApp, Telegram, Drive. Each opens the system picker for all supported types, pointed at that place (see "Opening files"). Snackbars sit above the button.
+- **Open file** button, bottom-right on every tab. Its menu: Any file, Downloads, WhatsApp, Telegram, Drive. Each opens the system picker for all supported types, pointed at that place (see "Opening files"). Below a divider, under "Make a PDF": From photos and With the camera (see "Making a PDF"). Snackbars sit above the button.
 - **Recent tab**: three type tiles, **PDFs** (orange), **Word** (blue), **Excel** (green), each opening that type's list. Then "Opened lately" and the last 8 opened files as preview cards. The detail line is the progress ("Page 34 of 82", "Slide 9 of 9", "88% read") or a relative time like "Yesterday". Tap opens the file. Long-press opens a bottom sheet: Star/Unstar, Share, Open with another app, Remove from recents. Empty state: "Files you open show up here".
 - **Starred tab**: starred files as preview cards, most recently opened first. Empty state: "Star a file to keep it here".
 - **Folders tab**: folders the user granted with "Add folder" (`ACTION_OPEN_DOCUMENT_TREE`) as rows, with the Add folder button at the end. Tap opens one. Swipe or long-press removes it (releases the persisted permission). Empty state: "Folders you add show up here".
@@ -335,6 +339,26 @@ Add them to the About screen's licence list.
 - Layouts will be close to MS Office but not pixel-perfect. Complex Word layouts, charts, SmartArt and unusual fonts may differ.
 - Viewing only. No editing in v1.
 
+## Making a PDF
+
+Added Dec 31, 2026 at the user's request. Pictures only: no Word, Excel or text to PDF, no joining of PDFs, no paper-edge detection, straightening or text recognition. It needs no permission, library or internet.
+
+**New PDF screen**
+
+- From photos opens Android's photo picker at once (up to 50 photos, in the order they are chosen). With the camera opens the phone's camera app. Leaving either with no pages yet goes back to Home.
+- A grid of numbered pages. Hold and drag a page to move it; the grid scrolls when a page is dragged past its edge. A panel holds Add photos, Take photo and an ink **Save PDF**. At most 100 pages.
+- Save PDF opens Android's save screen with a name like "Photos 2026-12-31.pdf", shows "Making page 3 of 5" with Cancel, then opens the PDF in the viewer. Back with pages asks "Discard this PDF?".
+- A photo that can't be read is skipped, and a message says how many were. A failed or cancelled save leaves no file behind and keeps the pages.
+
+**Page editor** (tap a page)
+
+- Rotate, Crop (drag the corners or the whole frame, then Crop or Cancel), Move earlier, Move later, Remove (with Undo) and Done. Move earlier and Move later are greyed at the ends; they also make ordering possible with a screen reader.
+
+**The PDF**
+
+- A4, upright or sideways to match each picture, which is centred and scaled to fit, never stretched. Long side at most 2400 px, JPEG quality 85.
+- Pictures are encoded again, so their location and other photo details stay out of the PDF. The user's photos are never changed. Camera pictures stay in Caden's cache and are deleted once the PDF is saved or discarded.
+
 ## Data and architecture
 
 Use a simple MVVM setup: Compose screens observe a `StateFlow<UiState>` from a ViewModel, ViewModels call repositories, repositories own Room, DataStore and file access.
@@ -366,6 +390,7 @@ A second table, `GrantedFolder` (`treeUri`, `displayName`, `addedAt`), stores fo
 - `LibraryRepository`: recents, starred, progress, granted folders, folder listing with `DocumentFile`.
 - `PhoneFileRepository`: every supported file on the phone, from `MediaStore`, with All files access.
 - `SettingsRepository`: DataStore.
+- `PdfDraftRepository`: the pictures of the PDF being made (`cacheDir/pdf-draft/`), and writing it.
 
 **Rules**
 
@@ -400,7 +425,7 @@ Added at the user's request after Phase 2, to cover the features a complete file
 
 ## Build phases
 
-Build in nine phases (phases 6 to 8 were added on Dec 13, 2026). Each phase ends with a checkpoint that must pass on a real phone before the next one starts.
+Build in ten phases (phases 6 to 8 were added on Dec 13, 2026, phase 10 on Dec 31, 2026). Each phase ends with a checkpoint that must pass on a real phone before the next one starts.
 
 1. **Skeleton and look.** Gradle setup, version catalog, Hilt, theme tokens, bundled fonts, app icon, nav graph with Home, Browse, Starred, Search and Settings. Build the Home screen exactly as specified, with an empty Recent section.
    - Checkpoint: the app installs, Home matches the design (tiles, chips, floating nav), and every tab and button navigates somewhere without crashing.
@@ -420,6 +445,8 @@ Build in nine phases (phases 6 to 8 were added on Dec 13, 2026). Each phase ends
    - Checkpoint: highlight a line and add a note, close and reopen the file and see both; fill a form and sign a PDF, save copies, and open them in another app.
 9. **Polish and release build.** Fix jank and memory issues, check all empty and error states, add unit tests, licences screen, release build with R8.
    - Checkpoint: release APK under 10 MB, cold start under 1 second on the phone, no crashes or StrictMode warnings in a 10-minute session.
+10. **Making PDFs.** The "Make a PDF" part of the Open file menu, the New PDF screen, the page editor and Caden's own PDF writer (see "Making a PDF").
+    - Checkpoint: on the phone, make a PDF from several photos and a camera picture; move, rotate and crop pages; save it; it opens in Caden and in another app with every page right.
 
 Phases 1 to 9 built the original "Tiles" design. The switch to direction C · Gallery (Dec 2026) is built in three more steps, each with its own checkpoint:
 
