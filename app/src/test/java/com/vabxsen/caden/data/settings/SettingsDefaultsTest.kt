@@ -35,22 +35,22 @@ class SettingsDefaultsTest {
     }
 
     @Test
-    fun noChoiceMeansLight() = runBlocking {
-        assertEquals(ThemeMode.LIGHT, repository.current().theme)
-        assertEquals(ThemeMode.LIGHT, ReaderSettings().theme)
+    fun noChoiceMeansDark() = runBlocking {
+        assertEquals(ThemeMode.DARK, repository.current().theme)
+        assertEquals(ThemeMode.DARK, ReaderSettings().theme)
     }
 
     @Test
     fun aChosenThemeIsKept() = runBlocking {
-        repository.setTheme(ThemeMode.DARK)
-        assertEquals(ThemeMode.DARK, repository.theme.first())
+        repository.setTheme(ThemeMode.LIGHT)
+        assertEquals(ThemeMode.LIGHT, repository.theme.first())
         repository.setTheme(ThemeMode.SYSTEM)
         assertEquals(ThemeMode.SYSTEM, repository.theme.first())
     }
 
     @Test
-    fun anUnknownValueFallsBackToLight() = runBlocking {
+    fun anUnknownValueFallsBackToDark() = runBlocking {
         store.edit { it[stringPreferencesKey("theme")] = "SEPIA" }
-        assertEquals(ThemeMode.LIGHT, repository.theme.first())
+        assertEquals(ThemeMode.DARK, repository.theme.first())
     }
 }

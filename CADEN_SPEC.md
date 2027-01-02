@@ -84,28 +84,28 @@ com.vabxsen.caden
 
 ## Design system (direction C · Gallery)
 
-Caden opens in a light theme, with bold colour-coded tiles for each file type and files shown as previews. Dark stays in Settings › Theme (System / Dark / Light) with the same layout. Direction C · Gallery replaced the original dark-first "Tiles" design in December 2026 (see "UI direction C · Gallery" in `NOTES.md`). Put every value below in `ui/theme` as named tokens and never hard-code colours in screens.
+Caden opens in a black theme with one colour, orange: white text, black type tiles with orange icons, and files shown as previews. Light stays in Settings › Theme (System / Dark / Light) with the same layout and the same orange. The layout is direction C · Gallery (December 2026); the black and orange colours replaced its light, colour-coded ones in January 2027 (see "Black and orange" in `NOTES.md`). Put every value below in `ui/theme` as named tokens and never hard-code colours in screens.
 
 **Colours**
 
-| Token | Light (default) | Dark | Used for |
+| Token | Dark (default) | Light | Used for |
 |---|---|---|---|
-| `background` | `#EEF0F4` | `#121316` | Screen background; text on "ink" |
-| `surface` | `#FFFFFF` | `#1D1F24` | Tab track, icon buttons, buttons, panels |
-| `border` | `#DADDE3` | `#2A2D33` | Outlines, dividers |
-| `textPrimary` | `#121316` | `#F5F6F8` | Main text, icons; the "ink" fill of the chosen tab and the Open file button |
-| `textSecondary` | `#5A606C` | `#A3A8B4` | Metadata, section labels, unselected tabs |
-| `accent` | `#B8401A` | `#FF7A59` | Logo dot, active slider, focused states |
-| `pdf` | `#F0603A` | `#FF7A59` | PDF markers |
-| `word` | `#4F7BF5` | `#6C95FF` | Word markers |
-| `excel` | `#17A56F` | `#47DE9C` | Excel markers |
-| `powerpoint` | `#C2820F` | `#F5B547` | PowerPoint markers |
-| `epub` | `#9A6BF0` | `#B68CFF` | EPUB markers |
-| `other` | `#8A909C` | `#C9CDD6` | CSV/TXT markers |
+| `background` | `#0B0B0C` | `#EEF0F4` | Screen background |
+| `surface` | `#1A1A1C` | `#FFFFFF` | Type tiles, tab track, icon buttons, buttons, panels |
+| `raised` | `#28282C` | `#EEF0F4` | Buttons and tiles on a panel |
+| `menu` | `#242428` | `#FFFFFF` | Dropdown menus |
+| `border` | `#3A3A40` | `#DADDE3` | Outlines, dividers, the slider's empty track |
+| `borderDashed` | `#5A5A62` | `#B3B8C2` | Empty choices, switched-off tools |
+| `textPrimary` | `#FFFFFF` | `#121316` | Main text, header and tool icons |
+| `textSecondary` | `#A8A8AD` | `#5A606C` | Metadata, section labels, unselected tabs |
+| `accent` | `#FF5A1F` | `#CC2F00` | Logo dot, file type and menu icons, page slider, reading progress, current item, focused states |
+| `ink` / `onInk` | `#DB3700` / `#FFFFFF` | same | Filled controls, type badges, book covers, switches |
 | `paper` / `paperHeader` / `paperGrid` | `#FFFFFF` / `#E3E7EF` / `#DCDFE6` | same | Preview cards, sheet grids |
+| `highlightYellow` / `Orange` / `Blue` / `Green` | `#FFD43B` / `#FF7A59` / `#6C95FF` / `#47DE9C` | same | Highlights and notes on PDFs |
 
-- Type tiles, type badges and highlights use the dark column's bright type colours in **both** themes, with their dark on-colours: `onPdf #17100D`, `onWord #0C1222`, `onExcel #08170F`, `onPowerpoint #1A1306`, `onEpub #150E24`.
-- "Ink" means a `textPrimary` fill with `background` text: the chosen tab, the Open file button, Save copy, Save PDF and the chosen Mark up tool.
+- There are two oranges because white text needs the deeper one (4.6:1 on `ink`), and small text on black needs the brighter one (6.3:1 for `accent`). Never put white text on `accent`, or small `ink` text on the background.
+- "Ink" means an `ink` fill with `onInk` text: the chosen tab, the Open file button, Save copy, Save PDF and the chosen Mark up tool.
+- File types have no colours of their own. Their icon, badge and label tell them apart.
 
 **Typography**
 
@@ -118,22 +118,22 @@ Caden opens in a light theme, with bold colour-coded tiles for each file type an
 
 - Screen padding 20 dp left/right, 24 dp top. Vertical gap between sections 20 dp.
 - **Tabs**: a segmented row 16 dp under the header, 44 dp tall, on a `surface` track with 4 dp inset. The chosen tab is an ink pill with a 10 dp radius.
-- **Type tiles**: three across, 64 dp tall, 18 dp radius, 14 dp horizontal and 12 dp vertical padding, 10 dp gap. Label on the left, 18 dp icon on the right. When the widest label doesn't fit a third of the width (large text, narrow screens), the tiles stack as full-width rows.
+- **Type tiles**: three across, 64 dp tall, 18 dp radius, 14 dp horizontal and 12 dp vertical padding, 10 dp gap, on `surface`. Label on the left, 18 dp `accent` icon on the right. When the widest label doesn't fit a third of the width (large text, narrow screens), the tiles stack as full-width rows.
 - **File grid**: adaptive columns at least 160 dp wide (two on a phone, more on tablets and in landscape), 12 dp across and 16 dp down. A card is a 150 dp preview (16 dp radius, 1 dp elevation, on `paper`), then the file name 8 dp below and the detail line 2 dp below that.
-  - Type badge ("PDF", "DOCX"…): 20 dp tall, 6 dp radius, 7 dp side padding, 10 dp in from the top-left corner, in the type colour. On a book cover the colours swap.
-  - Progress: a 4 dp bar along the foot of the preview, in the type colour, when the page or percentage is known.
+  - Type badge ("PDF", "DOCX"…): 20 dp tall, 6 dp radius, 7 dp side padding, 10 dp in from the top-left corner, in ink. On a book cover the colours swap.
+  - Progress: a 4 dp bar along the foot of the preview, in `accent`, when the page or percentage is known.
 - **Open file button**: a 56 dp ink pill, 20 dp radius, 6 dp elevation, a 20 dp plus icon and "Open file". It sits 20 dp from the right edge and 28 dp above the bottom, or 8 dp above the system navigation bar when that is taller.
 - **Viewer panel** (PDF and EPUB controls, Mark up, signature placement): `surface`, 28 dp top corners, 8 dp elevation, 16 dp vertical padding, 12 dp between rows. Buttons are labelled tiles at least 56 dp wide and 64 dp tall, 8 dp apart, 18 dp radius (as the type tiles), with a 22 dp icon over an Inter 12 sp semibold label; a chosen or switched-on tile is ink. Tiles wrap onto more rows when they don't fit (large text). Panel buttons are 48 dp tall.
 - **New PDF pages**: columns at least 96 dp wide (three on a phone), each an A4 sheet on `paper` with its number under it. A page being dragged is drawn at 1.05. Cropping: a 2 dp `accent` frame with a 20 dp dot on each corner (44 dp touch areas), and what is left out under 60% of the dark `background`.
-- **Rows** (folders, folder contents, search results): 60 dp tall, a 10 × 40 dp rounded colour bar in the type colour, then name and metadata.
+- **Rows** (folders, folder contents, search results): 60 dp tall, a 22 dp `accent` icon (the file type's, or a folder), then name and metadata.
 - Icon buttons: 44 × 44 dp minimum, 14 dp radius, `surface` background.
 - Every touch target at least 44 dp. Text contrast at least 4.5:1.
 
 **Icons and app icon**
 
 - Outline icons, 2 dp stroke, from Material Symbols (Outlined) or Lucide drawn as vector drawables. No emoji.
-- App icon: an adaptive icon of a black cat (`#121316`) peeking over a white page, its tail curling up behind, on yellow `#FFD43B`. The page has two grey lines of text (`#C9CDD6`) and a folded bottom-right corner in orange `#FF7A59`. Also provide a monochrome layer for themed icons.
-- The window and splash use the theme's background. On Android 12+ Caden tells Android the chosen theme so the next splash matches; on 8 to 11 the splash follows the phone's dark setting.
+- App icon: an adaptive icon of a standing owl in one cream shape (`#FEF5E4`) on orange-red `#ED3901`. Its eyes, its beak and the gap beside its wing are cut out of the shape. The same shape is the monochrome layer for themed icons.
+- The window and splash use the theme's background. On Android 12+ Caden tells Android the chosen theme so the next splash matches; on 8 to 11 the splash is always the dark one.
 
 **Motion**
 
@@ -147,20 +147,20 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 
 - Header row: wordmark `caden.` on the left. On the right, a Search icon button and a Settings icon button.
 - Tabs: **Recent**, **Starred**, **Folders**. The chosen tab survives rotation, each tab keeps its scroll position, and Back on Starred or Folders returns to Recent.
-- **Open file** button, bottom-right on every tab. Its menu: Any file, Downloads, WhatsApp, Telegram, Drive. Each opens the system picker for all supported types, pointed at that place (see "Opening files"). Below a divider, under "Make a PDF": From photos and With the camera (see "Making a PDF"). Snackbars sit above the button.
-- **Recent tab**: three type tiles, **PDFs** (orange), **Word** (blue), **Excel** (green), each opening that type's list. Then "Opened lately" and the last 8 opened files as preview cards. The detail line is the progress ("Page 34 of 82", "Slide 9 of 9", "88% read") or a relative time like "Yesterday". Tap opens the file. Long-press opens a bottom sheet: Star/Unstar, Share, Open with another app, Remove from recents. Empty state: "Files you open show up here".
+- **Open file** button, bottom-right on every tab. Its menu: Any file, Downloads, WhatsApp, Telegram, Drive. Each opens the system picker for all supported types, pointed at that place (see "Opening files"). Below a divider, under "Make a PDF": From photos and With the camera (see "Making a PDF"). Each item has an orange icon. Snackbars sit above the button.
+- **Recent tab**: three type tiles, **PDFs**, **Word** and **Excel**, each opening that type's list. Then "Opened lately" and the last 8 opened files as preview cards. The detail line is the progress ("Page 34 of 82", "Slide 9 of 9", "88% read") or a relative time like "Yesterday". Tap opens the file. Long-press opens a bottom sheet: Star/Unstar, Share, Open with another app, Remove from recents. Empty state: "Files you open show up here".
 - **Starred tab**: starred files as preview cards, most recently opened first. Empty state: "Star a file to keep it here".
 - **Folders tab**: folders the user granted with "Add folder" (`ACTION_OPEN_DOCUMENT_TREE`) as rows, with the Add folder button at the end. Tap opens one. Swipe or long-press removes it (releases the persisted permission). Empty state: "Folders you add show up here".
 
 **Previews**
 
 - PDF: the first page, rendered 480 px wide on white. EPUB: the book's cover (EPUB 3 `cover-image`, or EPUB 2 `<meta name="cover">`). Previews keep the top of the page or cover, at most square; the card crops it from the top.
-- Word, Excel, CSV, TXT and PowerPoint, and any locked, damaged or unreadable file: a drawn card. Page lines in the type colour for documents, a header and cell grid for sheets, the book's name on a cover in the EPUB colour for books.
+- Word, Excel, CSV, TXT and PowerPoint, and any locked, damaged or unreadable file: a drawn card. Page lines under an orange title line for documents, a header and cell grid for sheets, the book's name on an orange cover for books.
 - Previews are cached on disk (`cacheDir/thumbs/`, WebP, keyed by a hash of the file's address and size, at most 20 MB, least recently shown removed first) and in memory (16 MB), made off the main thread, at most two at a time. The drawn card shows until the preview arrives, then the preview fades in. A file that leaves the library loses its preview.
 
 **2. Type list** (PDFs / Word / Excel)
 
-- Title in Space Grotesk with the type colour as a small dot.
+- Title in Space Grotesk with a small orange dot.
 - Every file of that type on the phone as preview cards, plus files in granted folders. Sort menu: Recent, Name, Size. The list follows the phone's files while it is open.
 - Until the user allows All files access, a card at the top ("Show every file on this phone", with an ink **Allow access** button) opens Android's switch for it. The list then holds recents and files in granted folders, and a "Find more" button opens the picker filtered to that type's MIME types.
 
@@ -175,7 +175,7 @@ Home holds three tabs (Recent, Starred, Folders) and the Open file button. Type 
 **5. Settings**
 
 - Default viewer for PDF, Word and Excel, and Make Caden the default.
-- Theme: System / Dark / Light (Light by default).
+- Theme: System / Dark / Light (Dark by default).
 - Default PDF page mode: Normal / Dark page.
 - PDF scroll direction: Vertical / Horizontal (page by page).
 - Keep screen on while reading: on/off.
@@ -274,7 +274,7 @@ Render PDFs with Android's built-in `PdfRenderer` into bitmaps and show them in 
 **Controls**
 
 - A small pill at the top right shows "34 / 82" while scrolling and fades out after 1.5 s.
-- Bottom controls: the viewer panel, with a page slider (orange `pdf` thumb and track) with the first and last page numbers at either end, then tiles for Pages, Mark up, Dark page (on/off), Go to page and Share.
+- Bottom controls: the viewer panel, with a page slider (`accent` thumb and track) with the first and last page numbers at either end, then tiles for Pages, Mark up, Dark page (on/off), Go to page and Share.
 - **Go to page**: a dialog with a number field.
 - **Pages**: a bottom sheet with a 3-column grid of small page renders (separate low-res cache). The current page has an orange outline. Tap to jump.
 - **Dark page mode**: draw the page with a `ColorFilter` from a colour matrix that inverts it, so white paper becomes near-black and text becomes light. Note in `NOTES.md` that photos will also look inverted.
@@ -316,7 +316,7 @@ Add them to the About screen's licence list.
 **docx.html**
 
 - `fetch('/doc/current')` → `arrayBuffer()` → `docx.renderAsync(buffer, container, null, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false })`.
-- Show each page as white paper with a soft shadow on the dark `#121316` background, 12 px apart.
+- Show each page as white paper with a soft shadow on the theme's `background`, 12 px apart.
 - Fit page width to the screen by scaling the wrapper with CSS; allow pinch zoom up to 5× through the viewport meta tag.
 - Report the page count back to Kotlin, which shows the same "3 / 12" pill as the PDF viewer (the page sends the visible page on scroll).
 
@@ -417,7 +417,7 @@ Added at the user's request after Phase 2, to cover the features a complete file
 | Screen reader reads PDF text | 7 | Expose each page's text (newer `PdfRenderer` APIs) to TalkBack. Where unsupported, a page stays "Page 3 of 10". |
 | Print | 7 | Android `PrintManager`. PDFs through a `PrintDocumentAdapter` that streams the file; Word, Excel and text through `WebView.createPrintDocumentAdapter`. No new permission. Add Print to the viewers' More menu. |
 | Light theme | 7 | Settings, Theme: System / Dark / Light. A light token set beside the dark one, same layout and type. Show the palette to the user for approval before building it. |
-| Highlights and notes on PDFs | 8 | Select text, then Highlight (pdf, word, excel and yellow colours) or Add note. Saved per file in Room and drawn over the page, so they work on every device; "Save a copy" writes them into a new PDF where that is possible (see below). |
+| Highlights and notes on PDFs | 8 | Select text, then Highlight (orange, blue, green and yellow) or Add note. Saved per file in Room and drawn over the page, so they work on every device; "Save a copy" writes them into a new PDF where that is possible (see below). |
 | Fill PDF forms | 8 | The newer `PdfRenderer` form APIs where available, then "Save a copy" through `ACTION_CREATE_DOCUMENT`. Never overwrite the original. |
 | Sign PDFs | 8 | Draw a signature once (kept only inside Caden), place and resize it on a page, then "Save a copy". Drawn signatures only, not cryptographic digital signatures. |
 
@@ -450,7 +450,7 @@ Build in ten phases (phases 6 to 8 were added on Dec 13, 2026, phase 10 on Dec 3
 
 Phases 1 to 9 built the original "Tiles" design. The switch to direction C · Gallery (Dec 2026) is built in three more steps, each with its own checkpoint:
 
-- **UI step 1: theme, tokens and the Home shell.** Light by default, the new tokens, window and splash colours per theme, the Home tabs, compact tiles, the preview-card grid (drawn cards), the Open file button and menu, and type lists as grids.
+- **UI step 1: theme, tokens and the Home shell.** Light by default (dark since January 2027), the new tokens, window and splash colours per theme, the Home tabs, compact tiles, the preview-card grid (drawn cards), the Open file button and menu, and type lists as grids.
   - Checkpoint: Home opens light with the tabs, tiles and grid; every tab works and Back from a tab returns to Recent; the Open file menu opens each place; type lists show the grid; Settings › Theme › Dark shows the same layout in dark, and the next launch's splash matches (Android 12+); at 200% text the tiles stack.
 - **UI step 2: real previews.** PDF first pages and EPUB covers, cached.
   - Checkpoint: Recent shows real first pages, including a 500-page PDF, and scrolling stays smooth; an EPUB shows its cover; locked and damaged files show drawn cards; nothing renders twice after scrolling back.

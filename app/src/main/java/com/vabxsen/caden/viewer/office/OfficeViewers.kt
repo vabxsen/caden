@@ -427,7 +427,7 @@ private fun Color.cssRgba(): String {
     return "rgba(${argb shr 16 and 0xFF}, ${argb shr 8 and 0xFF}, ${argb and 0xFF}, ${(alpha * 100).roundToInt() / 100.0})"
 }
 
-/** The sheet tabs: a scrollable row of chips under the sheet. The selected tab is a light chip. */
+/** The sheet tabs: a scrollable row of chips under the sheet. The selected tab is in ink. */
 @Composable
 private fun SheetTabs(
     sheets: List<String>,
@@ -487,7 +487,7 @@ private fun SheetTab(name: String, selected: Boolean, onClick: () -> Unit) {
                 .heightIn(min = CadenDimens.ChipHeight)
                 .widthIn(max = CadenDimens.SheetTabMaxWidth)
                 .clip(CadenShapes.Chip)
-                .background(if (selected) colors.textPrimary else colors.surface)
+                .background(if (selected) colors.ink else colors.surface)
                 .indication(interactionSource, ripple())
                 .padding(horizontal = CadenDimens.ChipHorizontalPadding, vertical = CadenDimens.ChipVerticalPadding),
             contentAlignment = Alignment.Center,
@@ -495,7 +495,7 @@ private fun SheetTab(name: String, selected: Boolean, onClick: () -> Unit) {
             Text(
                 text = name,
                 style = CadenTheme.type.chipLabel,
-                color = if (selected) colors.background else colors.textPrimary,
+                color = if (selected) colors.onInk else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

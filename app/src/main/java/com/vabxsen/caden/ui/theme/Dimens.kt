@@ -36,15 +36,14 @@ object CadenDimens {
     // File rows
     val RowHeight = 60.dp
     val RowGap = 6.dp
-    val RowBarWidth = 10.dp
-    val RowBarHeight = 40.dp
-    val RowBarToText = 14.dp
+    val RowIcon = 22.dp
+    val RowIconToText = 14.dp
 
     // Icon buttons
     val IconButtonSize = 44.dp
     val IconButtonIcon = 20.dp
 
-    // Library tabs (Recent / Starred / Folders): a white track with the chosen tab filled in ink.
+    // Library tabs (Recent / Starred / Folders): a surface track with the chosen tab filled in ink.
     val TabRowHeight = 44.dp
     val TabInset = 4.dp
     val TabGap = 4.dp
@@ -99,7 +98,6 @@ object CadenDimens {
     val PreviewCoverPadding = 16.dp
 
     // Misc
-    val TypeDot = 8.dp
     val SearchFieldHeight = 48.dp
     val SearchFieldIcon = 18.dp
     val SearchFieldIconGap = 10.dp
@@ -235,8 +233,6 @@ object CadenDimens {
     val CropLine = 2.dp
     val CropHandle = 20.dp
 
-    // Browse
-    val FolderIcon = 22.dp
 }
 
 /** Motion tokens: quick (150–250 ms) with standard easing. */

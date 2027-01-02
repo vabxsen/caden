@@ -35,7 +35,7 @@ enum class LibraryTab(@param:StringRes val label: Int) {
 }
 
 /**
- * Recent / Starred / Folders: a `surface` track, 44 dp tall, with the chosen tab filled in ink (`textPrimary`).
+ * Recent / Starred / Folders: a `surface` track, 44 dp tall, with the chosen tab filled in ink.
  * Each tab's touch area is the track's full height.
  */
 @Composable
@@ -52,7 +52,7 @@ fun LibraryTabs(selected: LibraryTab, onSelect: (LibraryTab) -> Unit, modifier: 
         LibraryTab.entries.forEach { tab ->
             val isSelected = tab == selected
             val container by animateColorAsState(
-                targetValue = if (isSelected) colors.textPrimary else colors.surface,
+                targetValue = if (isSelected) colors.ink else colors.surface,
                 animationSpec = tween<Color>(CadenMotion.STANDARD_MS, easing = CadenMotion.StandardEasing),
                 label = "tabContainer",
             )

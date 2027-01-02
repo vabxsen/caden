@@ -10,7 +10,7 @@ import com.vabxsen.caden.data.settings.ThemeMode
 
 /**
  * Caden's look in the light or the dark token set, chosen by the Theme setting ([theme]; null until it is read,
- * see [isDarkTheme]). Light is the default. No dynamic colour.
+ * see [isDarkTheme]). Dark is the default. No dynamic colour.
  */
 @Composable
 fun CadenTheme(theme: ThemeMode?, content: @Composable () -> Unit) {
@@ -43,7 +43,7 @@ fun isDarkTheme(theme: ThemeMode?): Boolean = when (theme) {
     ThemeMode.DARK -> true
 }
 
-/** Accessors for the design-system tokens, e.g. `CadenTheme.colors.pdf`. */
+/** Accessors for the design-system tokens, e.g. `CadenTheme.colors.accent`. */
 object CadenTheme {
     val colors: CadenColors
         @Composable @ReadOnlyComposable get() = LocalCadenColors.current

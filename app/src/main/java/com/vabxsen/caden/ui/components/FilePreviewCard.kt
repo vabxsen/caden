@@ -82,7 +82,7 @@ fun FilePreviewCard(
             val drawnCover = kind == FileKind.EPUB && preview == null
             val drawnAlpha = Modifier.graphicsLayer { alpha = 1f - shown }
             if (kind == FileKind.EPUB) {
-                Box(Modifier.fillMaxSize().then(drawnAlpha).background(kind.tileColor()))
+                Box(Modifier.fillMaxSize().then(drawnAlpha).background(colors.ink))
             }
             if (preview != null) {
                 Image(
@@ -108,7 +108,7 @@ fun FilePreviewCard(
                 DrawnPreview(kind = kind, name = name, modifier = Modifier.weight(1f).then(drawnAlpha))
             }
             if (progress != null) {
-                ProgressFoot(progress = progress, color = if (drawnCover) kind.onTileColor() else kind.tileColor())
+                ProgressFoot(progress = progress, color = if (drawnCover) colors.onPaper else colors.accent)
             }
         }
         Spacer(Modifier.height(CadenDimens.PreviewToName))
@@ -135,12 +135,12 @@ fun FilePreviewCard(
 private fun DrawnPreview(kind: FileKind, name: String, modifier: Modifier = Modifier) {
     when (kind) {
         FileKind.XLSX, FileKind.XLS, FileKind.CSV -> SheetLines(modifier)
-        FileKind.EPUB -> BookCover(name = name.substringBeforeLast('.'), kind = kind, modifier = modifier)
-        FileKind.PDF, FileKind.DOCX, FileKind.DOC, FileKind.TXT, FileKind.PPTX -> PageLines(kind.tileColor(), modifier)
+        FileKind.EPUB -> BookCover(name = name.substringBeforeLast('.'), modifier = modifier)
+        FileKind.PDF, FileKind.DOCX, FileKind.DOC, FileKind.TXT, FileKind.PPTX -> PageLines(CadenTheme.colors.ink, modifier)
     }
 }
 
-/** A title line in the type colour, then lines of grey "text". */
+/** A title line in orange, then lines of grey "text". */
 @Composable
 private fun PageLines(titleColor: Color, modifier: Modifier = Modifier) {
     val line = CadenTheme.colors.paperGrid
@@ -193,9 +193,9 @@ private fun SheetLines(modifier: Modifier = Modifier) {
     }
 }
 
-/** The book's name, on the cover in the EPUB colour that the card fills in behind it. */
+/** The book's name, on the cover in the orange that the card fills in behind it. */
 @Composable
-private fun BookCover(name: String, kind: FileKind, modifier: Modifier = Modifier) {
+private fun BookCover(name: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -205,7 +205,7 @@ private fun BookCover(name: String, kind: FileKind, modifier: Modifier = Modifie
         Text(
             text = name,
             style = CadenTheme.type.coverTitle,
-            color = kind.onTileColor(),
+            color = CadenTheme.colors.onInk,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )

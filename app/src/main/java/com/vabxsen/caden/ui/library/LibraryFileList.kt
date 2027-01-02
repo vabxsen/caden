@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.net.toUri
 import com.vabxsen.caden.R
 import com.vabxsen.caden.ui.components.FileRow
-import com.vabxsen.caden.ui.components.markerColor
+import com.vabxsen.caden.ui.components.iconRes
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
 import com.vabxsen.caden.viewer.ViewerIntents
@@ -43,7 +43,7 @@ fun LibraryFileRow(
     FileRow(
         name = file.name,
         detail = libraryDetail(file, withSize),
-        markerColor = file.kind.markerColor(),
+        icon = file.kind.iconRes,
         onClick = { onOpen(file) },
         onLongClick = { onLongPress(file) },
         modifier = modifier,
@@ -131,9 +131,9 @@ internal fun SheetAction(@DrawableRes icon: Int, label: String, onClick: () -> U
             painter = painterResource(icon),
             contentDescription = null,
             modifier = Modifier.size(CadenDimens.IconButtonIcon),
-            tint = colors.textPrimary,
+            tint = colors.accent,
         )
-        Spacer(Modifier.width(CadenDimens.RowBarToText))
+        Spacer(Modifier.width(CadenDimens.RowIconToText))
         Text(text = label, style = CadenTheme.type.body, color = colors.textPrimary)
     }
 }

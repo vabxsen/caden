@@ -15,13 +15,14 @@ import com.vabxsen.caden.ui.theme.CadenShapes
 import com.vabxsen.caden.ui.theme.CadenTheme
 
 /**
- * "PDF", "XLSX"… on the bright type colour, on preview cards and in the viewer's top bar. [swapped] on a drawn book
- * cover, which is that colour already.
+ * "PDF", "XLSX"… in ink, on preview cards and in the viewer's top bar. [swapped] on a drawn book
+ * cover, which is in ink already.
  */
 @Composable
 fun FileTypeBadge(kind: FileKind, modifier: Modifier = Modifier, swapped: Boolean = false) {
-    val fill = if (swapped) kind.onTileColor() else kind.tileColor()
-    val text = if (swapped) kind.tileColor() else kind.onTileColor()
+    val colors = CadenTheme.colors
+    val fill = if (swapped) colors.onInk else colors.ink
+    val text = if (swapped) colors.ink else colors.onInk
     Box(
         modifier = modifier
             .heightIn(min = CadenDimens.BadgeHeight)

@@ -25,7 +25,6 @@ import com.vabxsen.caden.ui.components.CadenIconButton
 import com.vabxsen.caden.ui.components.CadenGridScreen
 import com.vabxsen.caden.ui.components.EmptyLine
 import com.vabxsen.caden.ui.components.ScreenHeader
-import com.vabxsen.caden.ui.components.markerColor
 import com.vabxsen.caden.ui.components.tileLabelRes
 import com.vabxsen.caden.ui.components.typeListEmptyRes
 import com.vabxsen.caden.ui.components.typeListNoneRes
@@ -60,7 +59,7 @@ fun TypeListScreen(
             ScreenHeader(
                 title = stringResource(kind.tileLabelRes),
                 onBack = onBack,
-                dotColor = kind.markerColor(),
+                dotColor = CadenTheme.colors.accent,
                 actions = {
                     if (state.files.size > 1) SortMenu(state.sort, viewModel::setSort)
                 },
@@ -113,7 +112,7 @@ private fun SortMenu(current: LibrarySort, onSelect: (LibrarySort) -> Unit) {
             expanded = expanded,
             onDismissRequest = { expanded = false },
             shape = CadenShapes.Menu,
-            containerColor = colors.surface,
+            containerColor = colors.menu,
         ) {
             LibrarySort.entries.forEach { order ->
                 val isCurrent = order == current

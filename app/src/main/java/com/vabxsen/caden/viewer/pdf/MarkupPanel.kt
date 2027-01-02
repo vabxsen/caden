@@ -297,7 +297,7 @@ private fun PanelSwatch(color: MarkColor, chosen: Boolean, onClick: () -> Unit) 
     )
 }
 
-/** Undo: an icon button on `background`, dimmed while there's nothing to take back. */
+/** Undo: an icon button on `raised`, dimmed while there's nothing to take back. */
 @Composable
 private fun UndoButton(enabled: Boolean, onClick: () -> Unit) {
     val colors = CadenTheme.colors
@@ -305,7 +305,7 @@ private fun UndoButton(enabled: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(CadenDimens.PanelButtonHeight)
             .clip(CadenShapes.IconButton)
-            .background(colors.background)
+            .background(colors.raised)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

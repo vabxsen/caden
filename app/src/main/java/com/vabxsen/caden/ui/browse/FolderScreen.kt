@@ -24,7 +24,7 @@ import com.vabxsen.caden.ui.components.EmptyLine
 import com.vabxsen.caden.ui.components.FileRow
 import com.vabxsen.caden.ui.components.FolderRow
 import com.vabxsen.caden.ui.components.ScreenHeader
-import com.vabxsen.caden.ui.components.markerColor
+import com.vabxsen.caden.ui.components.iconRes
 import com.vabxsen.caden.ui.library.FileActionsSheet
 import com.vabxsen.caden.ui.library.LibraryFileUi
 import com.vabxsen.caden.ui.library.libraryDetail
@@ -77,7 +77,7 @@ fun FolderScreen(
                 FileRow(
                     name = file.name,
                     detail = folderFileDetail(file),
-                    markerColor = file.kind.markerColor(),
+                    icon = file.kind.iconRes,
                     onClick = { onOpen(file) },
                     onLongClick = { selected = file },
                 )

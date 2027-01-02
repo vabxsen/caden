@@ -1,5 +1,6 @@
 package com.vabxsen.caden.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +52,7 @@ fun OpenFileButton(onOpen: (Source?) -> Unit, onMakePdf: (camera: Boolean) -> Un
             modifier = Modifier
                 .shadow(CadenDimens.FabElevation, CadenShapes.Fab)
                 .clip(CadenShapes.Fab)
-                .background(colors.textPrimary)
+                .background(colors.ink)
                 .clickable(role = Role.Button, onClick = { expanded = true })
                 .heightIn(min = CadenDimens.FabHeight)
                 .padding(start = CadenDimens.FabStartPadding, end = CadenDimens.FabEndPadding),
@@ -70,14 +71,14 @@ fun OpenFileButton(onOpen: (Source?) -> Unit, onMakePdf: (camera: Boolean) -> Un
             expanded = expanded,
             onDismissRequest = { expanded = false },
             shape = CadenShapes.Menu,
-            containerColor = colors.surface,
+            containerColor = colors.menu,
         ) {
-            OpenFileItem(R.string.open_file_any) {
+            OpenFileItem(R.drawable.ic_file, R.string.open_file_any) {
                 expanded = false
                 onOpen(null)
             }
             Source.entries.forEach { source ->
-                OpenFileItem(source.labelRes) {
+                OpenFileItem(source.iconRes, source.labelRes) {
                     expanded = false
                     onOpen(source)
                 }
@@ -90,11 +91,11 @@ fun OpenFileButton(onOpen: (Source?) -> Unit, onMakePdf: (camera: Boolean) -> Un
                 text = stringResource(R.string.make_a_pdf),
                 modifier = Modifier.padding(horizontal = CadenDimens.MenuItemPadding, vertical = CadenDimens.LabelGap),
             )
-            OpenFileItem(R.string.make_from_photos) {
+            OpenFileItem(R.drawable.ic_image, R.string.make_from_photos) {
                 expanded = false
                 onMakePdf(false)
             }
-            OpenFileItem(R.string.make_with_camera) {
+            OpenFileItem(R.drawable.ic_camera, R.string.make_with_camera) {
                 expanded = false
                 onMakePdf(true)
             }
@@ -103,9 +104,18 @@ fun OpenFileButton(onOpen: (Source?) -> Unit, onMakePdf: (camera: Boolean) -> Un
 }
 
 @Composable
-private fun OpenFileItem(@StringRes label: Int, onClick: () -> Unit) {
+private fun OpenFileItem(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+    val colors = CadenTheme.colors
     DropdownMenuItem(
-        text = { Text(text = stringResource(label), style = CadenTheme.type.body, color = CadenTheme.colors.textPrimary) },
+        text = { Text(text = stringResource(label), style = CadenTheme.type.body, color = colors.textPrimary) },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(CadenDimens.IconButtonIcon),
+                tint = colors.accent,
+            )
+        },
         onClick = onClick,
     )
 }
@@ -116,6 +126,10 @@ fun openFileButtonBottom(): Dp {
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     return maxOf(CadenDimens.FabBottomOffset, navBar + CadenDimens.FabNavBarGap)
 }
+
+@get:DrawableRes
+private val Source.iconRes: Int
+    get() = if (this == Source.DOWNLOADS) R.drawable.ic_download else R.drawable.ic_folder
 
 @get:StringRes
 val Source.labelRes: Int

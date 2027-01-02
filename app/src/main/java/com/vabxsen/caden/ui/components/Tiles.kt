@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -84,26 +83,23 @@ private fun KindTile(kind: FileKind, label: String, onOpenKind: (FileKind) -> Un
     FileTypeTile(
         label = label,
         icon = kind.iconRes,
-        containerColor = kind.tileColor(),
-        contentColor = kind.onTileColor(),
         onClick = { onOpenKind(kind) },
         modifier = modifier,
     )
 }
 
 /**
- * A colour-coded type tile: label left, icon right, at least 64 dp tall (it grows with large fonts). Scales to
+ * A type tile: label left, orange icon right, at least 64 dp tall (it grows with large fonts). Scales to
  * 0.97 while pressed.
  */
 @Composable
 fun FileTypeTile(
     label: String,
     @DrawableRes icon: Int,
-    containerColor: Color,
-    contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = CadenTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -119,7 +115,7 @@ fun FileTypeTile(
             }
             .heightIn(min = CadenDimens.TileHeight)
             .clip(CadenShapes.Tile)
-            .background(containerColor)
+            .background(colors.surface)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -129,13 +125,13 @@ fun FileTypeTile(
             .padding(horizontal = CadenDimens.TileHorizontalPadding, vertical = CadenDimens.TileVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = CadenTheme.type.tileLabel, color = contentColor, modifier = Modifier.weight(1f))
+        Text(text = label, style = CadenTheme.type.tileLabel, color = colors.textPrimary, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(CadenDimens.TileIconGap))
         Icon(
             painter = painterResource(icon),
             contentDescription = null,
             modifier = Modifier.size(CadenDimens.TileIcon),
-            tint = contentColor,
+            tint = colors.accent,
         )
     }
 }

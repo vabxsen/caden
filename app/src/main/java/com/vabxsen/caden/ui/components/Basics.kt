@@ -80,7 +80,7 @@ fun CadenIconButton(
     }
 }
 
-/** The one strong action in a bar ("Save copy"): filled with ink, at least 44 dp tall. */
+/** The one strong action in a bar ("Save copy"): filled with ink (orange), at least 44 dp tall. */
 @Composable
 fun CadenInkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = CadenTheme.colors
@@ -88,7 +88,7 @@ fun CadenInkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         modifier = modifier
             .heightIn(min = CadenDimens.MinTouchTarget)
             .clip(CadenShapes.IconButton)
-            .background(colors.textPrimary)
+            .background(colors.ink)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = CadenDimens.InkButtonPadding),
         contentAlignment = Alignment.Center,

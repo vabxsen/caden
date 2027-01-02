@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Caden app icon, foreground layer (108dp canvas, artwork inside the 66dp safe circle).
-    A black cat peeking over a page, with its tail curling up behind it. The page's bottom-right corner is folded.
-    Drawn on a 100 x 100 grid that covers the 72dp launchers show; the group places it on the canvas.
+    Caden app icon: the foreground and the themed (monochrome) layer, on a 108dp canvas. A standing owl in one shape;
+    the gap beside its wing, its eyes and its beak are real holes, so the background shows through.
+    Drawn on the 1254 x 1254 grid of the user's picture, which covers the 72dp launchers show. The group centres the
+    owl, which fits the 66dp safe circle.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -10,48 +11,23 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="0.72"
-        android:scaleY="0.72"
-        android:translateX="15.84"
-        android:translateY="14.04">
-        <!-- Tail. -->
+        android:scaleX="0.0574"
+        android:scaleY="0.0574"
+        android:translateX="18.01"
+        android:translateY="19.5">
         <path
-            android:pathData="M70,66C88,64 92,48 82,38"
-            android:strokeWidth="7"
-            android:strokeColor="@color/icon_ink"
-            android:strokeLineCap="round" />
-        <!-- Head and ears. -->
-        <path
-            android:fillColor="@color/icon_ink"
-            android:pathData="M29,59V26L41,35.5Q50,32.5 59,35.5L71,26V59Z"
-            android:strokeWidth="3"
-            android:strokeColor="@color/icon_ink"
-            android:strokeLineJoin="round" />
-        <!-- Eyes, looking down at the page. -->
-        <path
-            android:fillColor="@color/icon_page"
-            android:pathData="M36,48a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0Z
-                M53,48a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0Z" />
-        <path
-            android:fillColor="@color/icon_ink"
-            android:pathData="M39.8,49.3a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0Z
-                M54.8,49.3a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0Z" />
-        <!-- Page, its folded corner and two lines of text. -->
-        <path
-            android:fillColor="@color/icon_page"
-            android:pathData="M30,57H70A4,4 0,0 1,74 61V77L63,88H30A4,4 0,0 1,26 84V61A4,4 0,0 1,30 57Z" />
-        <path
-            android:fillColor="@color/caden_pdf"
-            android:pathData="M74,77L63,88V81A4,4 0,0 1,67 77Z" />
-        <path
-            android:pathData="M36,70H64M36,79H52"
-            android:strokeWidth="4.5"
-            android:strokeColor="@color/icon_lines"
-            android:strokeLineCap="round" />
-        <!-- Paws over the page's top edge. -->
-        <path
-            android:fillColor="@color/icon_ink"
-            android:pathData="M31,58a5,5 0,1 1,10 0a5,5 0,1 1,-10 0Z
-                M59,58a5,5 0,1 1,10 0a5,5 0,1 1,-10 0Z" />
+            android:fillColor="@color/icon_owl"
+            android:fillType="evenOdd"
+            android:pathData="M371 104c39 29 95 59 151 74c32-14 68-21 105-21c37 0 73 7 105 21c58-16 111-45 150-74
+                c2 53-16 99-52 134c31 32 48 75 48 120c0 42-15 80-41 109c56 56 89 138 89 223
+                c0 65-16 124-32 181c-14 54-24 94-24 139c0 32 4 60 13 88c-50-30-99-70-145-114
+                c-46-44-96-106-127-155c-25-40-38-74-38-111c0-102 101-188 214-188c19 0 37 3 55 8
+                c-39-23-84-36-130-36c-122 0-215 88-215 195c0 58 29 118 73 173c42 53 100 102 164 148h-41
+                c-22 18-35 46-33 80h-92c0-32 10-58 30-78h-52c-25 16-39 42-39 78h-93c0-48 27-88 70-102
+                c-99-78-164-191-164-306c0-85 35-167 92-223c-27-29-43-67-43-109c0-45 18-88 53-120
+                c-36-35-55-81-51-134Z
+                M462.5 336.5a54.5 54.5 0 1 0 109 0a54.5 54.5 0 1 0-109 0Z
+                M683.5 336.5a54 54 0 1 0 108 0a54 54 0 1 0-108 0Z
+                M627 463l-29-62c-1-4 0-8 2-12c5-15 15-24 27-24c12 0 22 9 27 24c2 4 3 8 2 12Z" />
     </group>
 </vector>

@@ -258,17 +258,17 @@ private fun UpdateBadge(state: UpdateState) {
                     )
                 }
             } else {
-                CatIcon(breathing = working)
+                AppIcon(breathing = working)
             }
         }
     }
 }
 
-/** The app icon as launchers show it: the middle 72 of its 108 units, on yellow. */
+/** The app icon as launchers show it: the middle 72 of its 108 units, on its own orange. */
 @Composable
-private fun CatIcon(breathing: Boolean) {
+private fun AppIcon(breathing: Boolean) {
     val scale = if (breathing) {
-        val transition = rememberInfiniteTransition(label = "update cat")
+        val transition = rememberInfiniteTransition(label = "update owl")
         transition.animateFloat(
             initialValue = 1f,
             targetValue = CadenMotion.BREATHE_SCALE,
@@ -276,7 +276,7 @@ private fun CatIcon(breathing: Boolean) {
                 tween(CadenMotion.BREATHE_MS, easing = CadenMotion.StandardEasing),
                 RepeatMode.Reverse,
             ),
-            label = "update cat scale",
+            label = "update owl scale",
         )
     } else {
         null
@@ -289,7 +289,7 @@ private fun CatIcon(breathing: Boolean) {
                 scaleY = scaleX
             }
             .clip(CircleShape)
-            .background(CadenTheme.colors.highlightYellow),
+            .background(CadenTheme.colors.appIcon),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -310,11 +310,11 @@ private fun InkButton(text: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = CadenDimens.PanelButtonHeight)
             .clip(CadenShapes.IconButton)
-            .background(colors.textPrimary)
+            .background(colors.ink)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = CadenDimens.InkButtonPadding, vertical = CadenDimens.LabelGap),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, style = CadenTheme.type.button, color = colors.background, textAlign = TextAlign.Center)
+        Text(text = text, style = CadenTheme.type.button, color = colors.onInk, textAlign = TextAlign.Center)
     }
 }

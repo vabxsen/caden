@@ -150,7 +150,7 @@ internal fun PanelTiles(tiles: List<PanelTileSpec>, modifier: Modifier = Modifie
 private fun PanelTile(tile: PanelTileSpec, modifier: Modifier = Modifier) {
     val colors = CadenTheme.colors
     val fill by animateColorAsState(
-        targetValue = if (tile.on) colors.textPrimary else colors.background,
+        targetValue = if (tile.on) colors.ink else colors.raised,
         animationSpec = tween(CadenMotion.FAST_MS, easing = CadenMotion.StandardEasing),
         label = "tileFill",
     )
@@ -196,7 +196,7 @@ private fun PanelTile(tile: PanelTileSpec, modifier: Modifier = Modifier) {
 }
 
 /**
- * A wide button in a panel (Done, Place): [ink] for the one that finishes the job, else on `background`. Its
+ * A wide button in a panel (Done, Place): [ink] for the one that finishes the job, else on `raised`. Its
  * label is at least [CadenDimens.PanelButtonHeight] tall.
  */
 @Composable
@@ -213,7 +213,7 @@ internal fun PanelButton(
         modifier = modifier
             .heightIn(min = CadenDimens.PanelButtonHeight)
             .clip(CadenShapes.IconButton)
-            .background(if (ink) colors.textPrimary else colors.background)
+            .background(if (ink) colors.ink else colors.raised)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = CadenDimens.InkButtonPadding),
         horizontalArrangement = Arrangement.Center,

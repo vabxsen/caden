@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The window and splash colour in the light theme. Android 12+ only: there Caden tells Android which theme it
+        uses. Before that Android knows only the phone's own dark setting, so the default theme's colour stays.
+    -->
+    <color name="caden_background">#FFEEF0F4</color>
+</resources>

@@ -150,7 +150,7 @@ private fun MoreMenu(actions: List<ViewerAction>) {
             expanded = expanded,
             onDismissRequest = { expanded = false },
             shape = CadenShapes.Menu,
-            containerColor = colors.surface,
+            containerColor = colors.menu,
         ) {
             actions.forEach { action ->
                 DropdownMenuItem(
@@ -168,7 +168,7 @@ private fun MoreMenu(actions: List<ViewerAction>) {
                     },
                     colors = MenuDefaults.itemColors(
                         textColor = colors.textPrimary,
-                        leadingIconColor = colors.textPrimary,
+                        leadingIconColor = colors.accent,
                     ),
                 )
             }

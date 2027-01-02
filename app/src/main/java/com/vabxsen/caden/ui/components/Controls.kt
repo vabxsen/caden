@@ -51,8 +51,8 @@ import com.vabxsen.caden.ui.theme.CadenTheme
 class Choice<T>(val value: T, val label: String)
 
 /**
- * Two or three options side by side in a `surface` track; the selected one is a light pill
- * (`textPrimary` with dark text), like the active item of the floating nav.
+ * Two or three options side by side in a `surface` track; the selected one is filled in
+ * ink, like the chosen tab on Home.
  */
 @Composable
 fun <T> ChoicePills(
@@ -77,7 +77,7 @@ fun <T> ChoicePills(
                     .weight(1f)
                     .heightIn(min = CadenDimens.MinTouchTarget - CadenDimens.ChoiceInset * 2)
                     .clip(CadenShapes.IconButton)
-                    .background(if (isSelected) colors.textPrimary else colors.surface)
+                    .background(if (isSelected) colors.ink else colors.surface)
                     .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(choice.value) })
                     .padding(horizontal = CadenDimens.ChoiceInset * 2, vertical = CadenDimens.ChoiceInset * 2),
                 contentAlignment = Alignment.Center,
@@ -85,7 +85,7 @@ fun <T> ChoicePills(
                 Text(
                     text = choice.label,
                     style = CadenTheme.type.button,
-                    color = if (isSelected) colors.background else colors.textSecondary,
+                    color = if (isSelected) colors.onInk else colors.textSecondary,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -102,9 +102,9 @@ fun CadenSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifie
         onCheckedChange = onCheckedChange,
         modifier = modifier,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = colors.onPdf,
-            checkedTrackColor = colors.accent,
-            checkedBorderColor = colors.accent,
+            checkedThumbColor = colors.onInk,
+            checkedTrackColor = colors.ink,
+            checkedBorderColor = colors.ink,
             uncheckedThumbColor = colors.textSecondary,
             uncheckedTrackColor = colors.surface,
             uncheckedBorderColor = colors.borderDashed,

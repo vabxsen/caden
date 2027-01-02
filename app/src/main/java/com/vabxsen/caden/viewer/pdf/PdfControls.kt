@@ -156,10 +156,10 @@ private fun PageSlider(currentPage: Int, pageCount: Int, onSeek: (Int) -> Unit) 
             },
             onValueChangeFinished = { dragValue = null },
             colors = SliderDefaults.colors(
-                thumbColor = colors.pdf,
-                activeTrackColor = colors.pdf,
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
                 inactiveTrackColor = colors.border,
-                activeTickColor = colors.pdf,
+                activeTickColor = colors.accent,
                 inactiveTickColor = colors.border,
             ),
             modifier = Modifier

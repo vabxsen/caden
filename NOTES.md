@@ -62,6 +62,8 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Phase 10 (Making PDFs from photos and the camera, Dec 31, 2026): built**, first released in 1.0.6.
   See "Making a PDF" below. Its checkpoint on a real phone is still to run.
 - **Version 1.0.6** (versionCode 7, Dec 31, 2026): PDFs from photos and the camera.
+- **Version 1.0.7** (versionCode 8, Jan 2, 2027): the black and orange look (see "Black and orange" below) and the owl app
+  icon (see "App icon").
 - **Speed work (Dec 20 to 25, 2026)**, first released in 1.0.2:
   - Word, Excel, CSV, PowerPoint and EPUB files open faster: WebView starts early, the file is read while the
     scripts load, and only the sheet on show is read.
@@ -108,20 +110,23 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **Home header** has Search *and* Settings buttons (spec), although the mockup shows only Search.
 - The source chips, the floating nav pill and the dashed Open file tile were replaced in Dec 2026; see
   "UI direction C · Gallery".
-- **Type list title** uses a type-coloured "." after the title, the same small dot as the wordmark.
+- **Type list title** uses an orange "." after the title, the same small dot as the wordmark.
 - **Word tile icon** is Lucide `text-align-justify` (3 lines); the mockup's glyph has 4 lines.
 - **Icons** are Lucide (ISC) as vector drawables, 2 dp stroke. Licence in `assets/licenses/`.
 - **Fonts** are the Google Fonts variable TTFs of Space Grotesk and Inter (OFL 1.1) in `res/font`; weights
   are instances of the `wght` axis. Licences in `assets/licenses/`, listed on the licences screen.
-- **App icon**: adaptive icon with foreground and monochrome layers. Since Dec 25, 2026 it is a cat peeking over a
-  page, chosen by the user from 28 sketches (number 16, "cat with a tail"); before, a page with a "C" cut out of it.
-  - Both layers are drawn on a 100 x 100 grid scaled onto the 72 dp that launchers show, inside the 66 dp safe circle.
-    The picture sits a little up and left of the grid, so the tail doesn't push it off centre.
-  - In the themed icon the page is an outline and the whites of the eyes are holes, since one colour can't tell the
-    white page from the black cat.
-  - Its colours are in `res/values/colors.xml` (`icon_ink`, `icon_page`, `icon_lines`, `caden_pdf`,
-    `ic_launcher_background`), the same values as the tokens.
-  - Checked on the Android 17 emulator: app list, home screen, themed icon, and the splash in both themes.
+- **App icon**: adaptive icon. Since Jan 2, 2027 it is a standing owl, cream on orange-red, from a picture the user
+  supplied ("just use this for the app"). Before that it was a cat peeking over a page (Dec 25, 2026), and first a page
+  with a "C" cut out of it.
+  - The picture (1254 x 1254 px) was redrawn by hand as one vector shape and compared with it pixel by pixel: no edge is
+    more than 2 px off. The shape keeps the picture's own grid, scaled onto the 72 dp that launchers show and centred;
+    it fits the 66 dp safe circle.
+  - The eyes, the beak and the gap beside the wing are holes, so the same drawable is the foreground and the themed
+    (monochrome) layer.
+  - Its colours, `icon_owl` and `ic_launcher_background`, are in `res/values/colors.xml`. The update sheet shows the icon
+    too, on the `appIcon` token, which must stay the same value as `ic_launcher_background`.
+  - Where the picture came from, and whether it is close to another logo, has not been checked.
+  - Checked on the Android 17 emulator: app list, home screen, themed icon, the splash in both themes and the update sheet.
 - **Motion**: 150–250 ms with the Material standard easing curve. Compose scales animations by the
   system animator duration, so "Remove animations" makes them instant.
 - **Backups**: `allowBackup=false`, plus data-extraction rules that exclude everything. Recents will hold
@@ -366,7 +371,7 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
 - **New types**: Word 97 to 2003 (.doc), Excel 97 to 2003 (.xls), PowerPoint (.pptx) and EPUB. Old Word and Excel
   files belong to the Word and Excel families: same tiles, type lists, Search groups and colours. PowerPoint and
   EPUB get no Home tile (Home keeps its four) but have their own Search groups and two new colours, used only for
-  row bars and type dots (the user's choice, Dec 15, 2026): `powerpoint` #F5B547 (text on it #1A1306) and
+  row bars and type dots (the user's choice, Dec 15, 2026; gone since Jan 2027): `powerpoint` #F5B547 (text on it #1A1306) and
   `epub` #B68CFF (text on it #150E24).
 - **Detection**: within a family the file name picks the generation when the name and the MIME type disagree
   (a `.doc` sent as the .docx type is a .doc). Word files are then checked against their first bytes: a ZIP is a
@@ -461,10 +466,10 @@ Decisions, deviations from `CADEN_SPEC.md` and known limitations. Keep this shor
   - The suggested file name is the document's name without its extension ("report.pdf", not "report.docx.pdf").
   - EPUB and PowerPoint have no Print.
 - **Light theme** (palette approved Dec 15, 2026): Settings > Appearance > Theme: System / Dark / Light, Dark by
-  default until Dec 2026, now Light (see "UI direction C · Gallery"). A light token set (`CadenLightPalette`)
+  default (Light was the default from Dec 2026 to Jan 2, 2027). A light token set (`CadenLightPalette`)
   beside the dark one; same layout and type.
   - Each screen holds its first frame until the theme setting has been read (at most 1 s), so no frame shows the
-    wrong theme. The window and splash were dark here; since direction C they follow the setting (below).
+    wrong theme. The window and splash follow the setting (see "UI direction C · Gallery").
   - The system bars follow the theme (dark icons on the light theme).
   - Dark page (PDF and EPUB) always uses the dark palette, in either theme.
   - A theme change while a Word, sheet or book page is open recolours it without reloading. WebView doesn't
@@ -556,21 +561,15 @@ the places in the Open file menu, real PDF pages and EPUB covers as previews (dr
 viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens sections were rewritten to match.
 
 **Step 1: theme, tokens and the Home shell**
-- **Light by default.** A Theme setting nobody chose (or an unknown stored value) is Light; anyone who picked Dark
-  or System keeps it. The light background is `#EEF0F4` (was `#F1F2F5`), so the white cards stand out. On the
-  splash the icon sits on its own circle (dark until Dec 25, 2026, yellow since). The theme asks for that circle
-  (`windowSplashScreenIconBackgroundColor`): left to itself Android dropped it, and a black cat on the dark splash
+- **Light by default, until Jan 2, 2027**, with colour-coded tiles and badges; see "Black and orange" for today's colours.
+- **The splash icon sits on its own circle** (orange-red since Jan 2, 2027). The theme asks for it
+  (`windowSplashScreenIconBackgroundColor`): left to itself Android dropped it, and a cream owl on the light splash
   can't be seen.
-- **Window and splash follow the setting.** `res/values` is light and `res/values-night` dark. On Android 12+
-  Caden tells Android the chosen theme with `UiModeManager.setApplicationNightMode` whenever the setting is shown
-  (Light = no, Dark = yes, System = auto), so the next cold start's splash and window match. Phase 7 dropped this
-  call because, with Dark as the default, a fresh install on a light phone got a light splash; with Light as the
-  default that is now right. `MainActivity` declares `configChanges="uiMode"` (the viewer already did), so
-  changing the theme doesn't recreate the screen. Before the setting is read the screen follows the window's night
+- **The splash follows the setting.** On Android 12+ Caden tells Android the chosen theme with
+  `UiModeManager.setApplicationNightMode` whenever the setting is shown (Light = no, Dark = yes, System = auto), so the
+  next cold start's splash and window match. `MainActivity` declares `configChanges="uiMode"` (the viewer already did),
+  so changing the theme doesn't recreate the screen. Before the setting is read the screen follows the window's night
   mode, which on Android 12+ is the last chosen theme.
-- **Type tiles and badges use the bright type colours in both themes** (the dark set's `pdf`, `word`, `excel`
-  with their dark on-colours), as highlights already did; the light set's deeper type colours stay for small
-  markers. The chosen tab and the Open file button are "ink": `textPrimary` with `background` text.
 - **Home** is one screen with Recent / Starred / Folders tabs (`Role.Tab`, selected state for screen readers), not
   three routes. The tab is kept across rotation; each tab keeps its scroll position; Back on Starred or Folders
   goes to Recent. `BrowseRoute`, `StarredRoute` and the floating nav are gone; folders and type lists still open
@@ -650,6 +649,34 @@ viewer restyle with a docked Mark up panel. `CADEN_SPEC.md`'s design and screens
 - New tokens: the viewer panel (`PanelRadius` 28, `PanelElevation` 8, padding 16, gap 12, tiles at least 56 × 64 dp
   with 8 dp gaps, 22 dp icons, 30 dp swatches, 48 dp buttons), `InkButtonPadding`, `ViewerBadgeGap`, the
   `toolLabel` style (Inter 12 sp semibold) and `formFieldStrong`. `ControlsVerticalPadding` stays for the sheets.
+
+## Black and orange (Jan 2027)
+The user asked for a two-tone look, chose black and orange with white text and the orange full stop, and picked version
+B ("B, orange icons") from three pictures: black tiles with orange icons. Layout, type and sizes are unchanged.
+
+- **Dark by default.** A Theme setting nobody chose (or an unknown stored value) is Dark; anyone who picked Light or
+  System keeps it. So people who never opened the setting go from light to black with this update. Light has the same
+  orange on its old background.
+- **Two oranges**, because one can't do both jobs: `ink` `#DB3700` behind white text (4.6:1; white on the bright one is
+  only 3.1:1), and `accent` `#FF5A1F` for icons and small text on black (6.3:1; `ink` there is only 4.3:1). In Light the
+  accent is `#CC2F00`, for small text on the grey background.
+- **File types have no colours now.** `pdf`, `word`, `excel`, `powerpoint`, `epub` and `other` are gone. Rows (folders,
+  search) showed the type only by a coloured bar, so they have the type's icon instead. The dots beside the file types
+  in Settings are gone, as in the picture.
+- **The Open file menu has icons**, as in the picture. Header and tool icons stay white.
+- **New tokens**: `raised` (buttons on a panel) and `menu`. In Light they equal `background` and `surface`.
+- **Things that belong to the document kept their colours**: highlights (orange, blue, green, yellow, now tokens of their
+  own, so old marks and saved copies look the same), the blue wash on form fields, paper, grids and signature ink.
+  Dark page follows the new dark set, so its paper is a neutral near-black.
+- **Window and splash**: `res/values` is black, and `res/values-notnight-v31` light. On Android 12+ Android knows the
+  app's theme; before that the splash is always black.
+- **Checked** on the Android 17 emulator (196 unit tests, lint and both builds pass): the main screens and viewers in Dark;
+  Home, Settings, PDF and sheets in Light; 200% text; a first start with no theme chosen. Not checked: Android 8 to 11,
+  a phone, filling and signing forms, folder rows, the Contents sheet, the licences screen.
+- **The signed 1.0.7** was installed over the published 1.0.6 on the same emulator: Recents and access to files stayed, and
+  Caden, with no theme chosen, went from light to black. PDF, Word, Excel and PowerPoint files opened in it.
+- **Found, not changed**: the current search match in a PDF is a 75% orange box drawn over the word, so the word is hard
+  to read (about 2.2:1, much as before this change).
 
 ## Check for updates (Dec 2026)
 - **Caden updates itself since 1.0.4** (Dec 26, 2026). Before, the row only opened the releases page in the
@@ -929,10 +956,11 @@ Asked for by the user, who chose photos and the camera as the only sources, and 
 - **Undo is for this session only** and doesn't cover form entries (see Step 3 of "UI direction C · Gallery").
 - **A PDF whose text starts after page 20** (and not on the page on show when Mark up opens) is taken for a scan:
   Highlight and Note are hidden until it is opened again on a page with text.
-- **On Android 8 to 11 the splash follows the phone's dark setting**, not Caden's Theme, because Android can only
+- **On Android 8 to 11 the splash is always black**, also with the Light theme, because Android can only
   be told an app's theme from Android 12. The screen itself always shows the chosen theme.
 - **Previews**: a file changed in place to one of exactly the same size keeps its old preview until the cache trims
   it. SVG covers, zip64 books and books over 256 MB keep the drawn card. A provider that only hands out pipes (some
   cloud files) is copied into the cache first, as for viewing.
 - **Android keeps the app's theme for the splash through a reinstall** (found in Phase 7), so after reinstalling,
-  the first splash can show the theme picked before; Caden then starts in Light and tells Android so.
+  the first splash can show the theme picked before; Caden then starts in Dark and tells Android so. On a phone with a
+  light system theme, the very first splash of a new install is light for the same reason.

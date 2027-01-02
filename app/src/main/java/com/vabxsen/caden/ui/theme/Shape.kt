@@ -15,7 +15,6 @@ object CadenShapes {
     val ProgressBar = RoundedCornerShape(percent = 50)
     val Chip = RoundedCornerShape(12.dp)
     val IconButton = RoundedCornerShape(14.dp)
-    val RowBar = RoundedCornerShape(5.dp)
     val Field = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(percent = 50)
     val Menu = RoundedCornerShape(14.dp)

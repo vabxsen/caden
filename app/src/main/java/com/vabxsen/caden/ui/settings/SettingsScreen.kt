@@ -3,11 +3,9 @@ package com.vabxsen.caden.ui.settings
 import android.content.ActivityNotFoundException
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -30,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,7 +55,6 @@ import com.vabxsen.caden.ui.components.ChoicePills
 import com.vabxsen.caden.ui.components.CadenScreen
 import com.vabxsen.caden.ui.components.ScreenHeader
 import com.vabxsen.caden.ui.components.SectionLabel
-import com.vabxsen.caden.ui.components.markerColor
 import com.vabxsen.caden.ui.library.SheetAction
 import com.vabxsen.caden.ui.theme.CadenDimens
 import com.vabxsen.caden.ui.theme.CadenTheme
@@ -182,6 +179,7 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_check_updates),
             detail = stringResource(R.string.settings_check_updates_detail),
             icon = R.drawable.ic_download,
+            iconTint = colors.accent,
             onClick = updateViewModel.updates::start,
         )
         AboutLinkRow(
@@ -357,12 +355,6 @@ private fun DefaultViewerRowItem(row: DefaultViewerRow, onClick: () -> Unit) {
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(CadenDimens.TypeDot)
-                .background(row.kind.markerColor(), CircleShape),
-        )
-        Spacer(Modifier.width(CadenDimens.RowBarToText))
         Text(
             text = stringResource(row.kind.defaultLabelRes),
             style = CadenTheme.type.fileName,
@@ -431,7 +423,13 @@ private val FileKind.defaultLabelRes: Int
 
 /** A row in About that goes somewhere: [title], an optional [detail] line under it, and [icon] at the end. */
 @Composable
-private fun AboutLinkRow(title: String, @DrawableRes icon: Int, onClick: () -> Unit, detail: String? = null) {
+private fun AboutLinkRow(
+    title: String,
+    @DrawableRes icon: Int,
+    onClick: () -> Unit,
+    detail: String? = null,
+    iconTint: Color = CadenTheme.colors.textSecondary,
+) {
     val colors = CadenTheme.colors
     Row(
         modifier = Modifier
@@ -451,7 +449,7 @@ private fun AboutLinkRow(title: String, @DrawableRes icon: Int, onClick: () -> U
             painter = painterResource(icon),
             contentDescription = null,
             modifier = Modifier.size(CadenDimens.IconButtonIcon),
-            tint = colors.textSecondary,
+            tint = iconTint,
         )
     }
 }
